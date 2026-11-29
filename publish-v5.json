@@ -1,5 +1,5 @@
 {
-  "version": "5.6.9",
+  "version": "5.7.0",
   "source_mode": "files",
-  "notes": "Industrial mockup styling, steel gradient vector gears, colored KPI panels, transaction filters and dark material detail. Existing warehouse logic retained."
+  "notes": "UI review candidate: reference layout and Windows screenshot test; do not publish before visual acceptance."
 }
