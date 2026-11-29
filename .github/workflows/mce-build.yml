@@ -60,6 +60,10 @@ jobs:
           $proc = Start-Process -FilePath (Resolve-Path build/MCE.Client.exe) -ArgumentList '--self-test' -PassThru
           if (!$proc.WaitForExit(12000)) { $proc.Kill(); throw 'Smoke test timeout' }
           if ($proc.ExitCode -ne 0) { throw 'Smoke test failed' }
+          $preview = Join-Path (Get-Location).Path 'build\ui-preview.png'
+          $ui = Start-Process -FilePath $output -ArgumentList ('--ui-preview "' + $preview + '"') -PassThru
+          if (!$ui.WaitForExit(30000)) { $ui.Kill(); throw 'UI preview timeout' }
+          if ($ui.ExitCode -ne 0 -or !(Test-Path $preview)) { if (Test-Path "$preview.error.txt") { Get-Content "$preview.error.txt" }; throw 'UI preview failed' }
           @{version=$v;sync_seconds=60} | ConvertTo-Json -Compress | Set-Content build/channel.json -Encoding utf8NoBOM
           "MCE_VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - uses: actions/upload-artifact@v4
@@ -69,8 +73,9 @@ jobs:
           path: |
             build/MCE.Client.exe
             build/channel.json
+            build/ui-preview.png
       - name: Publish verified binary and manifest
-        if: steps.release.outputs.needed == 'true'
+        if: steps.release.outputs.needed == 'true' && !contains(github.event.head_commit.message, '[ui-review]')
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
