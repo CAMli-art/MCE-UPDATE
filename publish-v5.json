@@ -1,5 +1,5 @@
 {
-  "version": "5.7.1",
+  "version": "5.7.2",
   "source_mode": "files",
-  "notes": "Dynamic version display, automatic update check, four catalog candidates for MCE-0001 and optional Brave image search."
+  "notes": "Dedicated MCE Google Drive photo library, synced folder discovery and photo refresh."
 }
