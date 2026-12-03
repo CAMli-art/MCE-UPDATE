@@ -1,5 +1,5 @@
 {
-  "version": "5.7.3",
+  "version": "5.7.4",
   "source_mode": "files",
-  "notes": "Drag and drop browser images, clipboard paste, direct image URL import and shared Drive approval."
+  "notes": "Batch approval of one photo for all same-name material codes, preserve existing images unless explicitly overwritten, matching self-test."
 }
