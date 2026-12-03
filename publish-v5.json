@@ -1,5 +1,5 @@
 {
-  "version": "5.7.4",
+  "version": "5.7.5",
   "source_mode": "files",
-  "notes": "Batch approval of one photo for all same-name material codes, preserve existing images unless explicitly overwritten, matching self-test."
+  "notes": "Five-minute warehouse auto sync and prominent manual sync button with progress state."
 }
