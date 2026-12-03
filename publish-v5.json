@@ -1,5 +1,5 @@
 {
-  "version": "5.7.2",
+  "version": "5.7.3",
   "source_mode": "files",
-  "notes": "Dedicated MCE Google Drive photo library, synced folder discovery and photo refresh."
+  "notes": "Drag and drop browser images, clipboard paste, direct image URL import and shared Drive approval."
 }
