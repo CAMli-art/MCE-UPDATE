@@ -14,7 +14,7 @@ using System.Globalization;
 
 static class App {
  public static readonly string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MCE", "V5");
- public static string VersionLabel {get{try{var v=App.Str(App.Get(App.Obj(Json.DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json"),Encoding.UTF8))),"version"));Version parsed;if(Version.TryParse(v,out parsed)&&parsed>=new Version(5,7,3)&&parsed.Major==5)return "V"+v;}catch{}return "V5.7.3";}}
+ public static string VersionLabel {get{try{var v=App.Str(App.Get(App.Obj(Json.DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json"),Encoding.UTF8))),"version"));Version parsed;if(Version.TryParse(v,out parsed)&&parsed>=new Version(5,7,4)&&parsed.Major==5)return "V"+v;}catch{}return "V5.7.4";}}
  public static readonly JavaScriptSerializer Json=new JavaScriptSerializer{MaxJsonLength=Int32.MaxValue,RecursionLimit=100};
  public static Dictionary<string,object> Obj(object x){return x as Dictionary<string,object> ?? new Dictionary<string,object>();}
  public static object Get(Dictionary<string,object> d,string k){object v;return d.TryGetValue(k,out v)?v:null;}
@@ -281,6 +281,44 @@ class MainForm:Form {
  string path=SharedPhotoPath(code);if(path==""||!Directory.Exists(Path.GetDirectoryName(path)))throw new Exception("Chưa kết nối thư mục Google Drive dùng chung. Chọn Thư mục Drive trước.");
  StorePhoto(bmp,path);StorePhoto(bmp,PhotoPath(code));
  }
+
+ static string PhotoNameKey(string name){return System.Text.RegularExpressions.Regex.Replace((name??"").Trim(),@"\s+"," ").Normalize(NormalizationForm.FormC);}
+ static string[][] SamePhotoName(IEnumerable<string[]> rows,string code){
+ var all=rows.Where(x=>x!=null&&x.Length>=7&&!String.IsNullOrWhiteSpace(x[0])).ToArray();
+ var current=all.FirstOrDefault(x=>String.Equals(x[0],code,StringComparison.OrdinalIgnoreCase));
+ if(current==null||PhotoNameKey(current[1])=="")return new string[0][];
+ string name=PhotoNameKey(current[1]);
+ return all.Where(x=>String.Equals(PhotoNameKey(x[1]),name,StringComparison.OrdinalIgnoreCase)).GroupBy(x=>x[0],StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).ToArray();
+ }
+ bool SavePhotoWithScope(Bitmap bmp,string code,IWin32Window owner){
+ if(!PhotoWriter())throw new Exception("Không có quyền lưu ảnh.");
+ var rows=SamePhotoName(stock,code);
+ if(rows.Length<=1){SaveApprovedPhoto(bmp,code);return true;}
+ using(var dialog=new Form{Text="Phạm vi cập nhật ảnh | "+code,Width=780,Height=490,StartPosition=FormStartPosition.CenterParent,MinimizeBox=false,MaximizeBox=false}){
+ var head=new Label{Dock=DockStyle.Top,Height=60,Text="Có "+rows.Length+" mã cùng tên: "+rows[0][1]+"\r\nCó thể khác thông số, kích thước hoặc hãng. Hãy kiểm tra trước khi dùng chung ảnh."};
+ var opts=new FlowLayoutPanel{Dock=DockStyle.Top,Height=66,FlowDirection=FlowDirection.TopDown,WrapContents=false};
+ var single=new RadioButton{Text="Chỉ lưu ảnh cho "+code,Checked=true,AutoSize=true};var all=new RadioButton{Text="Áp dụng ảnh cho tất cả "+rows.Length+" mã cùng tên",AutoSize=true};
+ var overwrite=new CheckBox{Text="Ghi đè cả ảnh đã có của các mã khác",AutoSize=true,Enabled=false};all.CheckedChanged+=(a,b)=>overwrite.Enabled=all.Checked;
+ opts.Controls.AddRange(new Control[]{single,all,overwrite});
+ var grid=new DataGridView{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill};
+ foreach(string h in new[]{"Mã MCE","Thông số kỹ thuật","Hãng","Ảnh hiện tại"})grid.Columns.Add(h,h);
+ string root=SharedPhotoRoot();if(root==""||!Directory.Exists(root))throw new Exception("Chưa kết nối thư mục Drive dùng chung.");
+ Func<string,bool> exists=c=>File.Exists(Path.Combine(root,Path.GetFileName(PhotoPath(c))))||File.Exists(PhotoPath(c));
+ foreach(var row in rows)grid.Rows.Add(row[0],row[2],row[6],exists(row[0])?"Đã có ảnh":"Chưa có ảnh");
+ var buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=44,FlowDirection=FlowDirection.RightToLeft};
+ var ok=new Button{Text="Xác nhận lưu",Width=135,DialogResult=DialogResult.OK};var cancel=new Button{Text="Hủy",Width=90,DialogResult=DialogResult.Cancel};buttons.Controls.Add(ok);buttons.Controls.Add(cancel);
+ dialog.Controls.Add(grid);dialog.Controls.Add(opts);dialog.Controls.Add(head);dialog.Controls.Add(buttons);dialog.AcceptButton=ok;dialog.CancelButton=cancel;
+ if(dialog.ShowDialog(owner)!=DialogResult.OK)return false;
+ var codes=all.Checked?rows.Select(x=>x[0]).OrderByDescending(x=>String.Equals(x,code,StringComparison.OrdinalIgnoreCase)).ToArray():new[]{code};
+ var failures=new List<string>();int saved=0,skipped=0;
+ foreach(string c in codes){
+ bool current=String.Equals(c,code,StringComparison.OrdinalIgnoreCase);
+ if(!current&&!overwrite.Checked&&exists(c)){skipped++;continue;}
+ try{SaveApprovedPhoto(bmp,c);saved++;}catch(Exception e){failures.Add(c+": "+e.Message);}
+ }
+ MessageBox.Show(owner,"Đã lưu "+saved+"/"+codes.Length+" mã; giữ nguyên "+skipped+" ảnh đã có; lỗi "+failures.Count+"."+(failures.Count==0?"":"\r\n"+String.Join("\r\n",failures.Take(10))),"MCE | Kết quả cập nhật ảnh");
+ return saved>0;
+ }}
  bool TrySharedPhoto(string code){
  if(IsDemo)return false;string path=SharedPhotoPath(code);if(path=="")return false;
  try{if(!File.Exists(path))return false;using(var b=ReadPhoto(path)){StorePhoto(b,PhotoPath(code));ShowPhoto(new Bitmap(b),"Ảnh đã duyệt - thư mục Drive");}return true;}catch{return false;}
@@ -329,7 +367,7 @@ class MainForm:Form {
  top.Controls.AddRange(new Control[]{q,find,local,web,api,paste,link,pin,new Label{Text="Kéo ảnh từ trình duyệt vào ô bên dưới; chọn ảnh rồi lưu.",AutoSize=true,Padding=new Padding(3,6,0,0)}});
  var panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=2};for(int i=0;i<2;i++){panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));panel.RowStyles.Add(new RowStyle(SizeType.Percent,50));}
  var boxes=new PictureBox[4];var paths=new string[4];int selected=-1,generation=0;bool importing=false;
- var notice=new Label{Dock=DockStyle.Bottom,Height=44,Text="Ảnh tham khảo: kiểm tra đúng loại và thông số trước khi lưu."};var save=new Button{Dock=DockStyle.Bottom,Height=36,Text="Lưu ảnh đã chọn vào Drive",Enabled=false};
+ var notice=new Label{Dock=DockStyle.Bottom,Height=44,Text="Ảnh tham khảo: kiểm tra đúng loại và thông số trước khi lưu."};var save=new Button{Dock=DockStyle.Bottom,Height=36,Text="Lưu ảnh vào Drive / áp dụng cùng tên",Enabled=false};
  Action<int> choose=i=>{if(boxes[i].Image==null)return;selected=i;for(int j=0;j<4;j++)boxes[j].BackColor=j==i?Color.Orange:Color.White;save.Enabled=!importing;notice.Text="Đang chọn ảnh "+(i+1)+" — nhấn Lưu để đồng bộ.";};
  Action<int,Bitmap,string> put=(i,bmp,source)=>{var old=boxes[i].Image;boxes[i].Image=bmp;if(old!=null)old.Dispose();paths[i]=source;};
  Func<int> slot=()=>{int i=Array.FindIndex(boxes,x=>x.Image==null);return i>=0?i:(selected>=0?selected:3);};
@@ -360,7 +398,7 @@ class MainForm:Form {
  f.KeyDown+=(a,b)=>{if(b.Control&&b.KeyCode==Keys.V&&!q.Focused){b.Handled=true;b.SuppressKeyPress=true;paste.PerformClick();}};
  link.Click+=async(a,b)=>{using(var dialog=new Form{Text="Nhập địa chỉ hình ảnh",Width=670,Height=155,StartPosition=FormStartPosition.CenterParent}){var field=new TextBox{Dock=DockStyle.Top};var ok=new Button{Text="Nhận ảnh",Dock=DockStyle.Bottom,DialogResult=DialogResult.OK};dialog.Controls.Add(field);dialog.Controls.Add(ok);dialog.AcceptButton=ok;if(dialog.ShowDialog(f)==DialogResult.OK)await fromUrl(slot(),field.Text);}};
  local.Click+=(a,b)=>{if(importing)return;using(var d=new OpenFileDialog{Multiselect=true,Filter="Ảnh|*.jpg;*.jpeg;*.png;*.bmp;*.gif"}){if(d.ShowDialog(f)!=DialogResult.OK)return;stopSearch();foreach(var p in d.FileNames){int i=slot();try{put(i,ReadPhoto(p),p);choose(i);}catch(Exception e){notice.Text=e.Message;}}}};
- save.Click+=(a,b)=>{try{if(importing||selected<0)return;using(var bmp=new Bitmap(boxes[selected].Image))SaveApprovedPhoto(bmp,code);f.DialogResult=DialogResult.OK;}catch(Exception e){MessageBox.Show(e.Message);}};
+ save.Click+=(a,b)=>{try{if(importing||selected<0)return;using(var bmp=new Bitmap(boxes[selected].Image)){if(!SavePhotoWithScope(bmp,code,f))return;}f.DialogResult=DialogResult.OK;}catch(Exception e){MessageBox.Show(e.Message);}};
  f.Controls.Add(panel);f.Controls.Add(save);f.Controls.Add(notice);f.Controls.Add(top);f.Shown+=async(a,b)=>await load();try{if(f.ShowDialog(this)==DialogResult.OK&&photoKey==code){photoKey="";RefreshMaterialPhoto(code);}}finally{generation++;foreach(var b in boxes)if(b.Image!=null){var image=b.Image;b.Image=null;image.Dispose();}}
  }}
  static string ImageKeyPath(){return Path.Combine(App.Home,"image-search-key.bin");}
@@ -410,13 +448,14 @@ class MainForm:Form {
  using(var dlg=new OpenFileDialog{Filter="Ảnh JPG, PNG, BMP, GIF, TIFF|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff",CheckFileExists=true}){
  if(dlg.ShowDialog(this)!=DialogResult.OK)return;
  try{
- using(var bitmap=ReadPhoto(dlg.FileName))SaveApprovedPhoto(bitmap,code);
+ using(var bitmap=ReadPhoto(dlg.FileName)){if(!SavePhotoWithScope(bitmap,code,this))return;}
  photoKey="";RefreshMaterialPhoto(code);
  }catch(OutOfMemoryException){MessageBox.Show("Không giải mã được ảnh. File có thể hỏng, quá lớn hoặc không đúng định dạng. Hãy mở bằng Paint và lưu lại dưới dạng PNG hoặc JPG rồi chọn lại.","Ảnh vật tư");}
  catch(ArgumentException){MessageBox.Show("File không phải ảnh được hỗ trợ hoặc đã bị hỏng. Hãy lưu lại bằng Paint dưới dạng JPG hoặc PNG.","Ảnh vật tư");}
  catch(Exception ex){MessageBox.Show(ex.Message,"Ảnh vật tư");}
  }}
  public static bool PhotoSelfTest(){
+ var names=new[]{new[]{"MCE-1","Nối nhanh","8","","","",""},new[]{"MCE-2"," nối  nhanh ","6","","","",""},new[]{"MCE-3","Nối nhanh khác","8","","","",""}};if(SamePhotoName(names,"MCE-1").Length!=2||SamePhotoName(names,"MCE-3").Length!=1||SamePhotoName(names,"missing").Length!=0)return false;
  string dir=Path.Combine(Path.GetTempPath(),"MCE-photo-test-"+Guid.NewGuid().ToString("N"));
  try{Directory.CreateDirectory(dir);string p=Path.Combine(dir,"test.jpg");using(var b=new Bitmap(1200,600)){StorePhoto(b,p);}using(var b=ReadPhoto(p)){if(b.Width!=1000||b.Height!=500)return false;StorePhoto(b,p);}
  using(var bad=new MemoryStream(new byte[]{1,2,3,4})){try{using(var b=DecodePhoto(bad)){}return false;}catch(ArgumentException){}catch(OutOfMemoryException){}}
