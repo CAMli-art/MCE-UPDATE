@@ -131,7 +131,7 @@ class MainForm:Form {
  materialPhoto.DoubleClick+=(sender,e)=>{if(materialPhoto.Image==null)return;using(var f=new Form{Text="Ảnh vật tư "+photoKey,StartPosition=FormStartPosition.CenterParent,Size=new Size(820,700)})using(var pic=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,Image=new Bitmap(materialPhoto.Image)}){f.Controls.Add(pic);f.ShowDialog(this);pic.Image.Dispose();}};
  photoLabel=new Label{Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter,Font=new Font("Segoe UI",9),Text="Chưa có ảnh",ForeColor=Color.LightGray};
  photoChoose=CleanButton("Chọn / đổi ảnh",()=>ChooseMaterialPhoto());photoChoose.AutoSize=true;photoChoose.Height=32;
- var detailActions=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true};detailActions.Controls.Add(photoChoose);detailActions.Controls.Add(CleanButton("Tìm ảnh",()=>FindMaterialPhoto()));
+ var detailActions=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true};detailActions.Controls.Add(photoChoose);detailActions.Controls.Add(CleanButton("Gợi ý 4 ảnh",()=>SuggestMaterialPhotos()));detailActions.Controls.Add(CleanButton("Thư mục Drive",()=>ConfigurePhotoShare()));
  detailBody.Controls.Add(heading,0,0);detailBody.Controls.Add(materialPhoto,0,1);detailBody.Controls.Add(photoLabel,0,2);detailBody.Controls.Add(workspaceDetail,0,3);detailBody.Controls.Add(detailActions,0,4);
  workspaceDetail.Font=new Font("Segoe UI",10);workspaceRight.Margin=new Padding(8,0,0,0);workspaceRight.Controls.Add(detailBody);mainArea.Controls.Add(workspaceRight,1,0);
  var ai=new SoftCard{BackColor=Color.FromArgb(20,43,61),Dock=DockStyle.Fill,Margin=new Padding(0,3,0,3),Padding=new Padding(9,3,9,3)};var aiTitle=new Label{Text="✧   MCE INTELLIGENCE  |  Trợ lý AI",Dock=DockStyle.Left,Width=240,TextAlign=ContentAlignment.MiddleLeft,Font=new Font("Segoe UI",11,FontStyle.Bold),ForeColor=Color.White};var aiButtons=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false};var aiOpen=CleanButton("Mở Multi AI",()=>{var r=Selected();string data=r==null||history?"Không có vật tư được chọn":String.Join("\\n",sc.Select((x,i)=>x+": "+(i<r.Length?r[i]:"")));using(var f=new MultiAI(data,()=>tx.Select(x=>(string[])x.Clone()).ToArray(),()=>stock.Select(x=>(string[])x.Clone()).ToArray(),()=>status.Text,IsDemo?"":sheetId))f.ShowDialog(this);});var aiCopy=CleanButton("Mở ChatGPT Plus",()=>WorkspaceChat(false));aiOpen.BackColor=Color.FromArgb(25,104,171);aiOpen.ForeColor=Color.White;aiCopy.BackColor=Color.FromArgb(16,104,68);aiCopy.ForeColor=Color.White;aiButtons.Controls.Add(aiOpen);aiButtons.Controls.Add(aiCopy);ai.Controls.Add(aiButtons);ai.Controls.Add(aiTitle);content.Controls.Add(ai,0,6);content.RowStyles[7].Height=0;
@@ -246,11 +246,59 @@ class MainForm:Form {
  return stock.Where(x=>x.Length>=7&&x[0]!=code&&String.Equals(x[1].Trim(),row[1].Trim(),StringComparison.CurrentCultureIgnoreCase)&&String.Equals(x[4].Trim(),row[4].Trim(),StringComparison.CurrentCultureIgnoreCase)&&(String.IsNullOrWhiteSpace(x[6])||String.IsNullOrWhiteSpace(row[6])||String.Equals(x[6].Trim(),row[6].Trim(),StringComparison.CurrentCultureIgnoreCase))).Select(x=>x[0]).Distinct();
  }
 
+
+ string SharedPhotoRoot(){try{string p=Path.Combine(App.Home,"photo-share.txt");return File.Exists(p)?App.Read(p).Trim():"";}catch{return "";}}
+ string SharedPhotoPath(string code){string root=SharedPhotoRoot();return root==""?"":Path.Combine(root,Path.GetFileName(PhotoPath(code)));}
+ bool PhotoWriter(){return !IsDemo&&liveAlias!=""&&(liveRole=="admin"||liveRole=="kho");}
+ void ConfigurePhotoShare(){
+ if(IsDemo)return;
+ using(var d=new FolderBrowserDialog{Description="Chọn thư mục MCE ảnh dùng chung đã đồng bộ bằng Google Drive Desktop",ShowNewFolderButton=false}){
+ if(Directory.Exists(SharedPhotoRoot()))d.SelectedPath=SharedPhotoRoot();
+ if(d.ShowDialog(this)!=DialogResult.OK)return;
+ App.Save(Path.Combine(App.Home,"photo-share.txt"),d.SelectedPath);
+ string c=photoKey;photoKey="";RefreshMaterialPhoto(c);
+ }}
+ void SaveApprovedPhoto(Bitmap bmp,string code){
+ if(!PhotoWriter())throw new Exception("Không có quyền lưu ảnh.");
+ string path=SharedPhotoPath(code);if(path==""||!Directory.Exists(Path.GetDirectoryName(path)))throw new Exception("Chưa kết nối thư mục Google Drive dùng chung. Chọn Thư mục Drive trước.");
+ StorePhoto(bmp,path);StorePhoto(bmp,PhotoPath(code));
+ }
+ bool TrySharedPhoto(string code){
+ if(IsDemo)return false;string path=SharedPhotoPath(code);if(path=="")return false;
+ try{if(!File.Exists(path))return false;using(var b=ReadPhoto(path)){StorePhoto(b,PhotoPath(code));ShowPhoto(new Bitmap(b),"Ảnh đã duyệt - thư mục Drive");}return true;}catch{return false;}
+ }
+ void SuggestMaterialPhotos(){
+ if(!PhotoWriter()||photoKey=="")return;
+ string code=photoKey;var row=stock.FirstOrDefault(x=>x.Length>=7&&x[0]==code);if(row==null)return;
+ using(var f=new Form{Text="Chọn ảnh tham khảo | "+code,Width=850,Height=580,StartPosition=FormStartPosition.CenterParent}){
+ var top=new FlowLayoutPanel{Dock=DockStyle.Top,Height=65,WrapContents=true};var q=new TextBox{Width=440,Text=(row[1]+" "+row[2]+" "+row[6]).Trim()};var find=new Button{Text="Tìm 4 ảnh",AutoSize=true};var local=new Button{Text="Thêm ảnh từ máy",AutoSize=true};var web=new Button{Text="Google Images",AutoSize=true};top.Controls.AddRange(new Control[]{q,find,local,web});
+ var panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=2};for(int i=0;i<2;i++){panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));panel.RowStyles.Add(new RowStyle(SizeType.Percent,50));}
+ var boxes=new PictureBox[4];var paths=new string[4];int selected=-1;var notice=new Label{Dock=DockStyle.Bottom,Height=42,Text="Ảnh tham khảo: kiểm tra đúng loại và thông số trước khi lưu."};var save=new Button{Dock=DockStyle.Bottom,Height=36,Text="Lưu ảnh đã chọn vào Drive",Enabled=false};
+ Action<int> choose=i=>{if(boxes[i].Image==null)return;selected=i;for(int j=0;j<4;j++)boxes[j].BackColor=j==i?Color.Orange:Color.White;save.Enabled=true;notice.Text="Đang chọn ảnh "+(i+1)+"; "+paths[i];};
+ for(int i=0;i<4;i++){int j=i;boxes[i]=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BorderStyle=BorderStyle.FixedSingle,BackColor=Color.White,Cursor=Cursors.Hand,Margin=new Padding(6)};boxes[i].Click+=(a,b)=>choose(j);panel.Controls.Add(boxes[i],i%2,i/2);}
+ Action clear=()=>{selected=-1;save.Enabled=false;for(int i=0;i<4;i++){var old=boxes[i].Image;boxes[i].Image=null;if(old!=null)old.Dispose();paths[i]="";boxes[i].BackColor=Color.White;}};
+ Func<Task> load=async()=>{find.Enabled=false;local.Enabled=false;clear();notice.Text="Đang tìm ảnh tham khảo...";try{
+ var results=await Task.Run(()=>FindCommonsPhotos(q.Text));int i=0;foreach(var url in results){if(i>=4||f.IsDisposed)break;try{var bmp=await Task.Run(()=>{using(var ms=new MemoryStream(DownloadPhoto(url)))return DecodePhoto(ms);});if(f.IsDisposed){bmp.Dispose();break;}boxes[i].Image=bmp;paths[i]=url;i++;}catch{}}
+ if(!f.IsDisposed)notice.Text="Tìm được "+i+"/4 ảnh. Kiểm tra thông số; nếu thiếu, tìm Google Images hoặc thêm ảnh từ máy.";
+ }catch(Exception e){if(!f.IsDisposed)notice.Text="Không tìm được ảnh: "+e.Message;}finally{if(!f.IsDisposed){find.Enabled=true;local.Enabled=true;}}};
+ find.Click+=async(a,b)=>await load();web.Click+=(a,b)=>Process.Start(new ProcessStartInfo("https://www.google.com/search?tbm=isch&q="+Uri.EscapeDataString(q.Text)){UseShellExecute=true});
+ local.Click+=(a,b)=>{using(var d=new OpenFileDialog{Multiselect=true,Filter="Ảnh|*.jpg;*.jpeg;*.png;*.bmp;*.gif"}){if(d.ShowDialog(f)!=DialogResult.OK)return;foreach(var p in d.FileNames){int i=Array.FindIndex(boxes,x=>x.Image==null);if(i<0)i=selected>=0?selected:3;try{var bmp=ReadPhoto(p);if(boxes[i].Image!=null)boxes[i].Image.Dispose();boxes[i].Image=bmp;paths[i]=p;choose(i);}catch(Exception e){notice.Text=e.Message;}}}};
+ save.Click+=(a,b)=>{try{if(selected<0)return;using(var bmp=new Bitmap(boxes[selected].Image))SaveApprovedPhoto(bmp,code);f.DialogResult=DialogResult.OK;}catch(Exception e){MessageBox.Show(e.Message);}};
+ f.Controls.Add(panel);f.Controls.Add(save);f.Controls.Add(notice);f.Controls.Add(top);f.Shown+=async(a,b)=>await load();try{if(f.ShowDialog(this)==DialogResult.OK&&photoKey==code){photoKey="";RefreshMaterialPhoto(code);}}finally{foreach(var b in boxes)if(b.Image!=null)b.Image.Dispose();}
+ }}
+ static string[] FindCommonsPhotos(string query){
+ using(var wc=new TimedClient()){wc.Encoding=Encoding.UTF8;wc.Headers[HttpRequestHeader.UserAgent]="MCEWorkspace/5.7 (material reference selection)";
+ string u="https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=16&gsrsearch="+Uri.EscapeDataString(query)+"&prop=imageinfo&iiprop=url&iiurlwidth=640&format=json";
+ var d=App.Obj(App.Json.DeserializeObject(wc.DownloadString(u)));var pages=App.Obj(App.Get(App.Obj(App.Get(d,"query")),"pages"));
+ return pages.Values.Select(App.Obj).OrderBy(x=>Convert.ToInt32(App.Get(x,"index")??999)).Select(x=>App.Arr(App.Get(x,"imageinfo")).FirstOrDefault()).Select(App.Obj).Select(x=>App.Str(App.Get(x,"thumburl"))).Where(x=>x.StartsWith("https://upload.wikimedia.org/",StringComparison.OrdinalIgnoreCase)).Distinct().ToArray();}
+ }
+
  void RefreshMaterialPhoto(string code){
  if(materialPhoto==null)return;
  photoChoose.Enabled=!IsDemo&&(liveRole=="admin"||liveRole=="kho")&&code!="";
  if(photoKey==code)return;photoKey=code;ShowPhoto(null,code==""?"Chọn vật tư":"Chưa có ảnh");if(code=="")return;
- if(TryShowPhoto(PhotoPath(code),code))return;
+ if(TrySharedPhoto(code))return;
+ if(TryShowPhoto(PhotoPath(code),"Ảnh cục bộ / bộ nhớ đệm"))return;
  foreach(var shared in PhotoPeers(code)){if(TryShowPhoto(PhotoPath(shared),"Ảnh chung tham khảo: "+shared))return;}
  LoadReferencePhoto(code);
  }
@@ -259,7 +307,7 @@ class MainForm:Form {
  using(var dlg=new OpenFileDialog{Filter="Ảnh JPG, PNG, BMP, GIF, TIFF|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff",CheckFileExists=true}){
  if(dlg.ShowDialog(this)!=DialogResult.OK)return;
  try{
- using(var bitmap=ReadPhoto(dlg.FileName))StorePhoto(bitmap,PhotoPath(code));
+ using(var bitmap=ReadPhoto(dlg.FileName))SaveApprovedPhoto(bitmap,code);
  photoKey="";RefreshMaterialPhoto(code);
  }catch(OutOfMemoryException){MessageBox.Show("Không giải mã được ảnh. File có thể hỏng, quá lớn hoặc không đúng định dạng. Hãy mở bằng Paint và lưu lại dưới dạng PNG hoặc JPG rồi chọn lại.","Ảnh vật tư");}
  catch(ArgumentException){MessageBox.Show("File không phải ảnh được hỗ trợ hoặc đã bị hỏng. Hãy lưu lại bằng Paint dưới dạng JPG hoặc PNG.","Ảnh vật tư");}
