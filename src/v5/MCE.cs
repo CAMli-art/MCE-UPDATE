@@ -14,7 +14,7 @@ using System.Globalization;
 
 static class App {
  public static readonly string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MCE", "V5");
- public static string VersionLabel {get{try{var v=App.Str(App.Get(App.Obj(Json.DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json"),Encoding.UTF8))),"version"));Version parsed;if(Version.TryParse(v,out parsed)&&parsed>=new Version(5,7,2)&&parsed.Major==5)return "V"+v;}catch{}return "V5.7.2";}}
+ public static string VersionLabel {get{try{var v=App.Str(App.Get(App.Obj(Json.DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json"),Encoding.UTF8))),"version"));Version parsed;if(Version.TryParse(v,out parsed)&&parsed>=new Version(5,7,3)&&parsed.Major==5)return "V"+v;}catch{}return "V5.7.3";}}
  public static readonly JavaScriptSerializer Json=new JavaScriptSerializer{MaxJsonLength=Int32.MaxValue,RecursionLimit=100};
  public static Dictionary<string,object> Obj(object x){return x as Dictionary<string,object> ?? new Dictionary<string,object>();}
  public static object Get(Dictionary<string,object> d,string k){object v;return d.TryGetValue(k,out v)?v:null;}
@@ -285,27 +285,84 @@ class MainForm:Form {
  if(IsDemo)return false;string path=SharedPhotoPath(code);if(path=="")return false;
  try{if(!File.Exists(path))return false;using(var b=ReadPhoto(path)){StorePhoto(b,PhotoPath(code));ShowPhoto(new Bitmap(b),"Ảnh đã duyệt - thư mục Drive");}return true;}catch{return false;}
  }
+
+ static string NormalizeImageLink(string raw){
+ if(String.IsNullOrWhiteSpace(raw))return "";raw=System.Net.WebUtility.HtmlDecode(raw.Trim());
+ if(raw.StartsWith("data:image/",StringComparison.OrdinalIgnoreCase))return raw;
+ Uri u;if(!Uri.TryCreate(raw,UriKind.Absolute,out u)||u.Scheme!="https"||!String.IsNullOrEmpty(u.UserInfo)||u.IsLoopback)return "";
+ if(u.AbsolutePath=="/imgres"&&(u.Host=="google.com"||u.Host.EndsWith(".google.com",StringComparison.OrdinalIgnoreCase)||u.Host.EndsWith(".google.com.vn",StringComparison.OrdinalIgnoreCase))){
+ foreach(var part in u.Query.TrimStart('?').Split('&'))if(part.StartsWith("imgurl=",StringComparison.OrdinalIgnoreCase)){string x=Uri.UnescapeDataString(part.Substring(7));Uri target;if(Uri.TryCreate(x,UriKind.Absolute,out target)&&target.Scheme=="https"&&!target.IsLoopback&&String.IsNullOrEmpty(target.UserInfo))return target.AbsoluteUri;}
+ return "";
+ }
+ return u.AbsoluteUri;
+ }
+ static string ImageLinkFromData(IDataObject data){
+ if(data==null)return "";
+ foreach(string format in new[]{"HTML Format","text/html"}){
+ if(!data.GetDataPresent(format))continue;
+ string html=data.GetData(format) as string;if(String.IsNullOrEmpty(html))continue;
+ foreach(System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(html,@"<img\b[^>]*?\bsrc\s*=\s*[""']([^""']+)[""']",System.Text.RegularExpressions.RegexOptions.IgnoreCase)){
+ string url=NormalizeImageLink(m.Groups[1].Value);if(url!="")return url;
+ }}
+ foreach(string format in new[]{"UniformResourceLocatorW","UniformResourceLocator",DataFormats.UnicodeText,DataFormats.Text,"text/uri-list"}){
+ if(!data.GetDataPresent(format))continue;
+ object value=data.GetData(format);string raw=value as string;var stream=value as MemoryStream;
+ if(raw==null&&stream!=null)raw=(format=="UniformResourceLocatorW"?Encoding.Unicode:Encoding.UTF8).GetString(stream.ToArray()).TrimEnd('\0');
+ string url=NormalizeImageLink(raw);if(url!="")return url;
+ }return "";
+ }
+ static Bitmap ReadLinkedPhoto(string url){
+ if(url.StartsWith("data:image/",StringComparison.OrdinalIgnoreCase)){
+ int i=url.IndexOf(',');if(i<0||i>100||url.Length>14*1024*1024||!url.Substring(0,i).EndsWith(";base64",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Dữ liệu ảnh không hợp lệ.");
+ using(var ms=new MemoryStream(Convert.FromBase64String(url.Substring(i+1))))return DecodePhoto(ms);
+ }
+ using(var ms=new MemoryStream(DownloadPhoto(url)))return DecodePhoto(ms);
+ }
  void SuggestMaterialPhotos(){
  if(!PhotoWriter()||photoKey=="")return;
  string code=photoKey;var row=stock.FirstOrDefault(x=>x.Length>=7&&x[0]==code);if(row==null)return;
- using(var f=new Form{Text="Chọn ảnh tham khảo | "+code,Width=850,Height=580,StartPosition=FormStartPosition.CenterParent}){
- var top=new FlowLayoutPanel{Dock=DockStyle.Top,Height=65,WrapContents=true};var q=new TextBox{Width=440,Text=(row[1]+" "+row[2]+" "+row[6]).Trim()};var find=new Button{Text="Tìm 4 ảnh",AutoSize=true};var local=new Button{Text="Thêm ảnh từ máy",AutoSize=true};var web=new Button{Text="Google Images",AutoSize=true};var api=new Button{Text="API ảnh",AutoSize=true};api.Click+=(a,b)=>ConfigureImageSearch();top.Controls.AddRange(new Control[]{q,find,local,web,api});
+ using(var f=new Form{Text="Chọn ảnh tham khảo | "+code,Width=920,Height=660,StartPosition=FormStartPosition.CenterParent,KeyPreview=true,TopMost=true}){
+ var top=new FlowLayoutPanel{Dock=DockStyle.Top,Height=98,WrapContents=true};
+ var q=new TextBox{Width=390,Text=String.Join(" ",new[]{row[1],row[2],row[6]}.Where(x=>!String.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase))};
+ var find=new Button{Text="Tìm 4 ảnh",AutoSize=true};var local=new Button{Text="Thêm ảnh từ máy",AutoSize=true};var web=new Button{Text="Google Images",AutoSize=true};var api=new Button{Text="API ảnh",AutoSize=true};api.Click+=(a,b)=>ConfigureImageSearch();
+ var paste=new Button{Text="Dán ảnh / link (Ctrl+V)",AutoSize=true};var link=new Button{Text="Nhập link ảnh",AutoSize=true};var pin=new CheckBox{Text="Luôn nổi",Checked=true,AutoSize=true};pin.CheckedChanged+=(a,b)=>f.TopMost=pin.Checked;
+ top.Controls.AddRange(new Control[]{q,find,local,web,api,paste,link,pin,new Label{Text="Kéo ảnh từ trình duyệt vào ô bên dưới; chọn ảnh rồi lưu.",AutoSize=true,Padding=new Padding(3,6,0,0)}});
  var panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=2};for(int i=0;i<2;i++){panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));panel.RowStyles.Add(new RowStyle(SizeType.Percent,50));}
- var boxes=new PictureBox[4];var paths=new string[4];int selected=-1;var notice=new Label{Dock=DockStyle.Bottom,Height=42,Text="Ảnh tham khảo: kiểm tra đúng loại và thông số trước khi lưu."};var save=new Button{Dock=DockStyle.Bottom,Height=36,Text="Lưu ảnh đã chọn vào Drive",Enabled=false};
- Action<int> choose=i=>{if(boxes[i].Image==null)return;selected=i;for(int j=0;j<4;j++)boxes[j].BackColor=j==i?Color.Orange:Color.White;save.Enabled=true;notice.Text="Đang chọn ảnh "+(i+1)+"; "+paths[i];};
- for(int i=0;i<4;i++){int j=i;boxes[i]=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BorderStyle=BorderStyle.FixedSingle,BackColor=Color.White,Cursor=Cursors.Hand,Margin=new Padding(6)};boxes[i].Click+=(a,b)=>choose(j);panel.Controls.Add(boxes[i],i%2,i/2);}
+ var boxes=new PictureBox[4];var paths=new string[4];int selected=-1,generation=0;bool importing=false;
+ var notice=new Label{Dock=DockStyle.Bottom,Height=44,Text="Ảnh tham khảo: kiểm tra đúng loại và thông số trước khi lưu."};var save=new Button{Dock=DockStyle.Bottom,Height=36,Text="Lưu ảnh đã chọn vào Drive",Enabled=false};
+ Action<int> choose=i=>{if(boxes[i].Image==null)return;selected=i;for(int j=0;j<4;j++)boxes[j].BackColor=j==i?Color.Orange:Color.White;save.Enabled=!importing;notice.Text="Đang chọn ảnh "+(i+1)+" — nhấn Lưu để đồng bộ.";};
+ Action<int,Bitmap,string> put=(i,bmp,source)=>{var old=boxes[i].Image;boxes[i].Image=bmp;if(old!=null)old.Dispose();paths[i]=source;};
+ Func<int> slot=()=>{int i=Array.FindIndex(boxes,x=>x.Image==null);return i>=0?i:(selected>=0?selected:3);};
+ Action stopSearch=()=>{generation++;find.Enabled=true;local.Enabled=true;};
+ Func<int,string,Task> fromUrl=async(i,raw)=>{
+ if(importing)return;string url=NormalizeImageLink(raw);if(url==""){notice.Text="Link không hợp lệ. Hãy sao chép địa chỉ hình ảnh HTTPS, hoặc sao chép trực tiếp hình ảnh.";return;}
+ stopSearch();importing=true;save.Enabled=false;notice.Text="Đang nhận ảnh từ link...";
+ try{var bmp=await Task.Run(()=>ReadLinkedPhoto(url));if(f.IsDisposed){bmp.Dispose();return;}put(i,bmp,url.StartsWith("data:")?"Ảnh trình duyệt":url);choose(i);}
+ catch(Exception e){if(!f.IsDisposed)notice.Text="Không nhận được ảnh. Hãy dùng Sao chép hình ảnh rồi Dán ảnh. "+e.Message;}
+ finally{importing=false;if(!f.IsDisposed)save.Enabled=selected>=0&&boxes[selected].Image!=null;}
+ };
+ Func<int,IDataObject,Task> import=async(i,data)=>{
+ if(importing||data==null)return;try{
+ if(data.GetDataPresent(DataFormats.Bitmap)){var image=data.GetData(DataFormats.Bitmap) as Image;if(image!=null){stopSearch();using(var ms=new MemoryStream()){image.Save(ms,System.Drawing.Imaging.ImageFormat.Png);ms.Position=0;put(i,DecodePhoto(ms),"Ảnh sao chép");}choose(i);return;}}
+ if(data.GetDataPresent(DataFormats.FileDrop)){var files=data.GetData(DataFormats.FileDrop) as string[];if(files!=null&&files.Length>0){stopSearch();put(i,ReadPhoto(files[0]),files[0]);choose(i);return;}}
+ string url=ImageLinkFromData(data);if(url!=""){await fromUrl(i,url);return;}
+ notice.Text="Không nhận được ảnh. Nhấn phải chuột trên ảnh → Sao chép hình ảnh → Dán ảnh.";
+ }catch(Exception e){if(!f.IsDisposed)notice.Text="Không nhận được ảnh: "+e.Message;}
+ };
+ for(int i=0;i<4;i++){int j=i;boxes[i]=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BorderStyle=BorderStyle.FixedSingle,BackColor=Color.White,Cursor=Cursors.Hand,Margin=new Padding(6),AllowDrop=true};boxes[i].Click+=(a,b)=>choose(j);boxes[i].DragEnter+=(a,b)=>{b.Effect=importing?DragDropEffects.None:((b.AllowedEffect&DragDropEffects.Copy)!=0?DragDropEffects.Copy:DragDropEffects.None);};boxes[i].DragDrop+=async(a,b)=>await import(j,b.Data);panel.Controls.Add(boxes[i],i%2,i/2);}
  Action clear=()=>{selected=-1;save.Enabled=false;for(int i=0;i<4;i++){var old=boxes[i].Image;boxes[i].Image=null;if(old!=null)old.Dispose();paths[i]="";boxes[i].BackColor=Color.White;}};
- Func<Task> load=async()=>{find.Enabled=false;local.Enabled=false;clear();notice.Text="Đang tìm ảnh tham khảo...";try{
- string searchText=q.Text;var results=await Task.Run(()=>FindPhotoCandidates(code,searchText,row));int i=0;foreach(var url in results){if(i>=4||f.IsDisposed)break;try{var bmp=await Task.Run(()=>{using(var ms=new MemoryStream(DownloadPhoto(url)))return DecodePhoto(ms);});if(f.IsDisposed){bmp.Dispose();break;}boxes[i].Image=bmp;paths[i]=url;i++;}catch{}}
- if(!f.IsDisposed)notice.Text="Tìm được "+i+"/4 ảnh. Kiểm tra thông số; nếu thiếu, cấu hình API ảnh hoặc thêm ảnh từ máy.";
- }catch(Exception e){if(!f.IsDisposed)notice.Text="Không tìm được ảnh: "+e.Message;}finally{if(!f.IsDisposed){find.Enabled=true;local.Enabled=true;}}};
- find.Click+=async(a,b)=>await load();web.Click+=(a,b)=>Process.Start(new ProcessStartInfo("https://www.google.com/search?tbm=isch&q="+Uri.EscapeDataString(q.Text)){UseShellExecute=true});
- local.Click+=(a,b)=>{using(var d=new OpenFileDialog{Multiselect=true,Filter="Ảnh|*.jpg;*.jpeg;*.png;*.bmp;*.gif"}){if(d.ShowDialog(f)!=DialogResult.OK)return;foreach(var p in d.FileNames){int i=Array.FindIndex(boxes,x=>x.Image==null);if(i<0)i=selected>=0?selected:3;try{var bmp=ReadPhoto(p);if(boxes[i].Image!=null)boxes[i].Image.Dispose();boxes[i].Image=bmp;paths[i]=p;choose(i);}catch(Exception e){notice.Text=e.Message;}}}};
- save.Click+=(a,b)=>{try{if(selected<0)return;using(var bmp=new Bitmap(boxes[selected].Image))SaveApprovedPhoto(bmp,code);f.DialogResult=DialogResult.OK;}catch(Exception e){MessageBox.Show(e.Message);}};
- f.Controls.Add(panel);f.Controls.Add(save);f.Controls.Add(notice);f.Controls.Add(top);f.Shown+=async(a,b)=>await load();try{if(f.ShowDialog(this)==DialogResult.OK&&photoKey==code){photoKey="";RefreshMaterialPhoto(code);}}finally{foreach(var b in boxes)if(b.Image!=null)b.Image.Dispose();}
+ Func<Task> load=async()=>{if(importing)return;int run=++generation;find.Enabled=false;local.Enabled=false;clear();notice.Text="Đang tìm ảnh tham khảo...";try{
+ string searchText=q.Text;var results=await Task.Run(()=>FindPhotoCandidates(code,searchText,row));int i=0;foreach(var url in results){if(i>=4||f.IsDisposed||run!=generation)break;try{var bmp=await Task.Run(()=>ReadLinkedPhoto(url));if(f.IsDisposed||run!=generation){bmp.Dispose();break;}put(i,bmp,url);i++;}catch{}}
+ if(!f.IsDisposed&&run==generation)notice.Text="Tìm được "+i+"/4 ảnh. Có thể kéo thả hoặc dán ảnh từ trình duyệt.";
+ }catch(Exception e){if(!f.IsDisposed&&run==generation)notice.Text="Không tìm được ảnh: "+e.Message;}finally{if(!f.IsDisposed&&run==generation){find.Enabled=true;local.Enabled=true;}}};
+ find.Click+=async(a,b)=>await load();web.Click+=(a,b)=>{f.TopMost=false;pin.Checked=false;Process.Start(new ProcessStartInfo("https://www.google.com/search?tbm=isch&q="+Uri.EscapeDataString(q.Text)){UseShellExecute=true});};
+ paste.Click+=async(a,b)=>{try{await import(slot(),Clipboard.GetDataObject());}catch(Exception e){notice.Text=e.Message;}};
+ f.KeyDown+=(a,b)=>{if(b.Control&&b.KeyCode==Keys.V&&!q.Focused){b.Handled=true;b.SuppressKeyPress=true;paste.PerformClick();}};
+ link.Click+=async(a,b)=>{using(var dialog=new Form{Text="Nhập địa chỉ hình ảnh",Width=670,Height=155,StartPosition=FormStartPosition.CenterParent}){var field=new TextBox{Dock=DockStyle.Top};var ok=new Button{Text="Nhận ảnh",Dock=DockStyle.Bottom,DialogResult=DialogResult.OK};dialog.Controls.Add(field);dialog.Controls.Add(ok);dialog.AcceptButton=ok;if(dialog.ShowDialog(f)==DialogResult.OK)await fromUrl(slot(),field.Text);}};
+ local.Click+=(a,b)=>{if(importing)return;using(var d=new OpenFileDialog{Multiselect=true,Filter="Ảnh|*.jpg;*.jpeg;*.png;*.bmp;*.gif"}){if(d.ShowDialog(f)!=DialogResult.OK)return;stopSearch();foreach(var p in d.FileNames){int i=slot();try{put(i,ReadPhoto(p),p);choose(i);}catch(Exception e){notice.Text=e.Message;}}}};
+ save.Click+=(a,b)=>{try{if(importing||selected<0)return;using(var bmp=new Bitmap(boxes[selected].Image))SaveApprovedPhoto(bmp,code);f.DialogResult=DialogResult.OK;}catch(Exception e){MessageBox.Show(e.Message);}};
+ f.Controls.Add(panel);f.Controls.Add(save);f.Controls.Add(notice);f.Controls.Add(top);f.Shown+=async(a,b)=>await load();try{if(f.ShowDialog(this)==DialogResult.OK&&photoKey==code){photoKey="";RefreshMaterialPhoto(code);}}finally{generation++;foreach(var b in boxes)if(b.Image!=null){var image=b.Image;b.Image=null;image.Dispose();}}
  }}
-
-
  static string ImageKeyPath(){return Path.Combine(App.Home,"image-search-key.bin");}
  static string ImageSearchKey(){try{if(File.Exists(ImageKeyPath()))return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(ImageKeyPath()),null,DataProtectionScope.CurrentUser));}catch{}return "";}
  void ConfigureImageSearch(){using(var f=new Form{Text="Brave Image Search API",Width=540,Height=160,StartPosition=FormStartPosition.CenterParent}){var key=new TextBox{Dock=DockStyle.Top,UseSystemPasswordChar=true};var link=new LinkLabel{Dock=DockStyle.Top,Text="Lấy API key (gói hỗ trợ Image Search)",Height=28};link.LinkClicked+=(a,b)=>Process.Start(new ProcessStartInfo("https://api-dashboard.search.brave.com/"){UseShellExecute=true});var save=new Button{Dock=DockStyle.Bottom,Text="Lưu API key",Height=34};save.Click+=(a,b)=>{if(key.Text.Trim()=="")return;File.WriteAllBytes(ImageKeyPath(),ProtectedData.Protect(Encoding.UTF8.GetBytes(key.Text.Trim()),null,DataProtectionScope.CurrentUser));f.DialogResult=DialogResult.OK;};f.Controls.Add(key);f.Controls.Add(link);f.Controls.Add(save);f.ShowDialog(this);}}
