@@ -1,5 +1,5 @@
 {
   "version": "5.7.0",
   "source_mode": "files",
-  "notes": "UI review candidate: reference layout and Windows screenshot test; do not publish before visual acceptance."
+  "notes": "Shared Google Drive Desktop material photos and four candidate selection; publish after Windows build and smoke tests."
 }
