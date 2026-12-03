@@ -14,7 +14,7 @@ using System.Globalization;
 
 static class App {
  public static readonly string Home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MCE", "V5");
- public static string VersionLabel {get{try{var v=App.Str(App.Get(App.Obj(Json.DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json"),Encoding.UTF8))),"version"));Version parsed;if(Version.TryParse(v,out parsed)&&parsed>=new Version(5,7,1)&&parsed.Major==5)return "V"+v;}catch{}return "V5.7.1";}}
+ public static string VersionLabel {get{try{var v=App.Str(App.Get(App.Obj(Json.DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json"),Encoding.UTF8))),"version"));Version parsed;if(Version.TryParse(v,out parsed)&&parsed>=new Version(5,7,2)&&parsed.Major==5)return "V"+v;}catch{}return "V5.7.2";}}
  public static readonly JavaScriptSerializer Json=new JavaScriptSerializer{MaxJsonLength=Int32.MaxValue,RecursionLimit=100};
  public static Dictionary<string,object> Obj(object x){return x as Dictionary<string,object> ?? new Dictionary<string,object>();}
  public static object Get(Dictionary<string,object> d,string k){object v;return d.TryGetValue(k,out v)?v:null;}
@@ -248,15 +248,32 @@ class MainForm:Form {
  }
 
 
- string SharedPhotoRoot(){try{string p=Path.Combine(App.Home,"photo-share.txt");return File.Exists(p)?App.Read(p).Trim():"";}catch{return "";}}
+ const string PhotoFolderName="MCE - MATERIAL IMAGES";
+ const string PhotoFolderUrl="https://drive.google.com/drive/folders/13o_wuR9qKRWIi943wphqX7ZPEmXFOk36";
+ string SharedPhotoRoot(){
+ try{
+ string p=Path.Combine(App.Home,"photo-share.txt");
+ if(File.Exists(p)){string configured=App.Read(p).Trim();if(Directory.Exists(configured))return configured;}
+ var candidates=new List<string>();
+ foreach(var drive in DriveInfo.GetDrives()){try{foreach(string parent in new[]{"My Drive","MyDrive","Drive của tôi","Google Drive"}){string folder=Path.Combine(drive.Name,parent,PhotoFolderName);if(Directory.Exists(folder))candidates.Add(folder);}}catch{}}
+ string user=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+ foreach(string parent in new[]{"Google Drive","Google Drive\\My Drive","Google Drive\\Drive của tôi"}){string folder=Path.Combine(user,parent,PhotoFolderName);if(Directory.Exists(folder))candidates.Add(folder);}
+ var unique=candidates.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+ if(unique.Length==1)return unique[0];
+ }catch{}return "";
+ }
  string SharedPhotoPath(string code){string root=SharedPhotoRoot();return root==""?"":Path.Combine(root,Path.GetFileName(PhotoPath(code)));}
  bool PhotoWriter(){return !IsDemo&&liveAlias!=""&&(liveRole=="admin"||liveRole=="kho");}
  void ConfigurePhotoShare(){
  if(IsDemo)return;
- using(var d=new FolderBrowserDialog{Description="Chọn thư mục MCE ảnh dùng chung đã đồng bộ bằng Google Drive Desktop",ShowNewFolderButton=false}){
- if(Directory.Exists(SharedPhotoRoot()))d.SelectedPath=SharedPhotoRoot();
- if(d.ShowDialog(this)!=DialogResult.OK)return;
- App.Save(Path.Combine(App.Home,"photo-share.txt"),d.SelectedPath);
+ using(var f=new Form{Text="MCE | Thư viện ảnh Google Drive",Width=690,Height=230,StartPosition=FormStartPosition.CenterParent}){
+ var root=SharedPhotoRoot();
+ var info=new Label{Dock=DockStyle.Top,Height=64,Text="Thư viện chính: "+PhotoFolderName+"\r\n"+(root==""?"Chưa tìm thấy thư mục đồng bộ trên máy.":"Đã tìm thấy: "+root)};
+ var link=new LinkLabel{Dock=DockStyle.Top,Height=30,Text="Mở thư viện ảnh chính trên Google Drive"};link.LinkClicked+=(a,b)=>Process.Start(new ProcessStartInfo(PhotoFolderUrl){UseShellExecute=true});
+ var select=new Button{Dock=DockStyle.Top,Height=36,Text="Chọn thư mục đã đồng bộ bằng Google Drive Desktop"};
+ select.Click+=(a,b)=>{using(var d=new FolderBrowserDialog{Description="Chọn đúng thư mục MCE - MATERIAL IMAGES trong Google Drive",ShowNewFolderButton=false}){if(root!="")d.SelectedPath=root;if(d.ShowDialog(f)!=DialogResult.OK)return;if(!String.Equals(Path.GetFileName(d.SelectedPath.TrimEnd('\\','/')),PhotoFolderName,StringComparison.OrdinalIgnoreCase)){MessageBox.Show("Hãy chọn đúng thư mục "+PhotoFolderName);return;}App.Save(Path.Combine(App.Home,"photo-share.txt"),d.SelectedPath);f.DialogResult=DialogResult.OK;}};
+ var refresh=new Button{Dock=DockStyle.Bottom,Height=36,Text="Kiểm tra lại / tải ảnh mới"};refresh.Click+=(a,b)=>{f.DialogResult=DialogResult.OK;};
+ f.Controls.Add(select);f.Controls.Add(link);f.Controls.Add(info);f.Controls.Add(refresh);f.ShowDialog(this);
  string c=photoKey;photoKey="";RefreshMaterialPhoto(c);
  }}
  void SaveApprovedPhoto(Bitmap bmp,string code){
@@ -325,7 +342,7 @@ class MainForm:Form {
  void RefreshMaterialPhoto(string code){
  if(materialPhoto==null)return;
  photoChoose.Enabled=!IsDemo&&(liveRole=="admin"||liveRole=="kho")&&code!="";
- if(photoKey==code)return;photoKey=code;ShowPhoto(null,code==""?"Chọn vật tư":"Chưa có ảnh");if(code=="")return;
+ if(photoKey==code){if(code!=""&&!IsDemo){try{string shared=SharedPhotoPath(code);if(shared!=""&&File.Exists(shared)&&(!File.Exists(PhotoPath(code))||File.GetLastWriteTimeUtc(shared)>File.GetLastWriteTimeUtc(PhotoPath(code))))TrySharedPhoto(code);}catch{}}return;}photoKey=code;ShowPhoto(null,code==""?"Chọn vật tư":"Chưa có ảnh");if(code=="")return;
  if(TrySharedPhoto(code))return;
  if(TryShowPhoto(PhotoPath(code),"Ảnh cục bộ / bộ nhớ đệm"))return;
  foreach(var shared in PhotoPeers(code)){if(TryShowPhoto(PhotoPath(shared),"Ảnh chung tham khảo: "+shared))return;}
