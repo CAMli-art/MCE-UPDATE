@@ -1,5 +1,5 @@
 {
-  "version": "5.7.0",
+  "version": "5.7.1",
   "source_mode": "files",
-  "notes": "Shared Google Drive Desktop material photos and four candidate selection; publish after Windows build and smoke tests."
+  "notes": "Dynamic version display, automatic update check, four catalog candidates for MCE-0001 and optional Brave image search."
 }
