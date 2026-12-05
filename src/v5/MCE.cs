@@ -248,32 +248,44 @@ class MainForm:Form {
  }
 
 
- const string PhotoFolderName="MCE - MATERIAL IMAGES";
- const string PhotoFolderUrl="https://drive.google.com/drive/folders/13o_wuR9qKRWIi943wphqX7ZPEmXFOk36";
+ const string PhotoFolderId="1yXRgVW--v56ZGlJmuuN0E65Qgq-lJJz1";
+ const string PhotoFolderUrl="https://drive.google.com/drive/folders/"+PhotoFolderId;
+ static string PhotoShareConfig(){return Path.Combine(App.Home,"photo-share-"+PhotoFolderId+".txt");}
  string SharedPhotoRoot(){
  try{
- string p=Path.Combine(App.Home,"photo-share.txt");
+ string p=PhotoShareConfig();
  if(File.Exists(p)){string configured=App.Read(p).Trim();if(Directory.Exists(configured))return configured;}
- var candidates=new List<string>();
- foreach(var drive in DriveInfo.GetDrives()){try{foreach(string parent in new[]{"My Drive","MyDrive","Drive của tôi","Google Drive"}){string folder=Path.Combine(drive.Name,parent,PhotoFolderName);if(Directory.Exists(folder))candidates.Add(folder);}}catch{}}
- string user=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
- foreach(string parent in new[]{"Google Drive","Google Drive\\My Drive","Google Drive\\Drive của tôi"}){string folder=Path.Combine(user,parent,PhotoFolderName);if(Directory.Exists(folder))candidates.Add(folder);}
- var unique=candidates.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
- if(unique.Length==1)return unique[0];
  }catch{}return "";
  }
  string SharedPhotoPath(string code){string root=SharedPhotoRoot();return root==""?"":Path.Combine(root,Path.GetFileName(PhotoPath(code)));}
  bool PhotoWriter(){return !IsDemo&&liveAlias!=""&&(liveRole=="admin"||liveRole=="kho");}
+ void MigrateCachedPhotos(string root,IWin32Window owner){
+ if(!PhotoWriter()||root==""||!Directory.Exists(root))return;
+ string local=Path.Combine(App.Home,"material-images");
+ if(!Directory.Exists(local)){MessageBox.Show(owner,"Máy này không có ảnh cục bộ để chuyển.","MCE");return;}
+ if(MessageBox.Show(owner,"Chép ảnh vật tư đã lưu trên máy này vào thư mục Drive mới? Không ghi đè ảnh đã có; bỏ qua ảnh tham khảo. Hãy thực hiện trên máy cũ và chờ Google Drive đồng bộ xong.","MCE | Chuyển ảnh",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;
+ int copied=0,skipped=0,failed=0;
+ foreach(string source in Directory.GetFiles(local,"*.jpg")){
+ string name=Path.GetFileName(source);
+ if(!System.Text.RegularExpressions.Regex.IsMatch(name,@"\A[0-9A-Fa-f]{64}\.jpg\z"))continue;
+ string dest=Path.Combine(root,name);string temp=dest+"."+Guid.NewGuid().ToString("N")+".tmp";
+ try{if(File.Exists(dest)){skipped++;continue;}using(var bmp=ReadPhoto(source)){}File.Copy(source,temp,false);try{File.Move(temp,dest);copied++;}catch(IOException){if(File.Exists(dest))skipped++;else throw;}}
+ catch{failed++;}finally{try{if(File.Exists(temp))File.Delete(temp);}catch{}}
+ }
+ MessageBox.Show(owner,"Đã chép "+copied+" ảnh; giữ nguyên "+skipped+" ảnh; lỗi "+failed+". Hãy kiểm tra trạng thái đồng bộ Google Drive trước khi mở trên máy mới.","MCE | Chuyển ảnh");
+ }
  void ConfigurePhotoShare(){
  if(IsDemo)return;
- using(var f=new Form{Text="MCE | Thư viện ảnh Google Drive",Width=690,Height=230,StartPosition=FormStartPosition.CenterParent}){
+ using(var f=new Form{Text="MCE | Thư viện ảnh Google Drive",Width=720,Height=320,StartPosition=FormStartPosition.CenterParent}){
  var root=SharedPhotoRoot();
- var info=new Label{Dock=DockStyle.Top,Height=64,Text="Thư viện chính: "+PhotoFolderName+"\r\n"+(root==""?"Chưa tìm thấy thư mục đồng bộ trên máy.":"Đã tìm thấy: "+root)};
- var link=new LinkLabel{Dock=DockStyle.Top,Height=30,Text="Mở thư viện ảnh chính trên Google Drive"};link.LinkClicked+=(a,b)=>Process.Start(new ProcessStartInfo(PhotoFolderUrl){UseShellExecute=true});
- var select=new Button{Dock=DockStyle.Top,Height=36,Text="Chọn thư mục đã đồng bộ bằng Google Drive Desktop"};
- select.Click+=(a,b)=>{using(var d=new FolderBrowserDialog{Description="Chọn đúng thư mục MCE - MATERIAL IMAGES trong Google Drive",ShowNewFolderButton=false}){if(root!="")d.SelectedPath=root;if(d.ShowDialog(f)!=DialogResult.OK)return;if(!String.Equals(Path.GetFileName(d.SelectedPath.TrimEnd('\\','/')),PhotoFolderName,StringComparison.OrdinalIgnoreCase)){MessageBox.Show("Hãy chọn đúng thư mục "+PhotoFolderName);return;}App.Save(Path.Combine(App.Home,"photo-share.txt"),d.SelectedPath);f.DialogResult=DialogResult.OK;}};
+ var info=new Label{Dock=DockStyle.Top,Height=92,Text="Thư viện Drive mới: "+PhotoFolderId+"\r\n"+(root==""?"Chưa kết nối thư mục mới trên máy này. Mở link, thêm thư mục vào Drive của tôi nếu cần, rồi chọn thư mục đã đồng bộ.":"Đã kết nối: "+root)};
+ var link=new LinkLabel{Dock=DockStyle.Top,Height=30,Text="Mở thư mục ảnh mới trên Google Drive"};link.LinkClicked+=(a,b)=>Process.Start(new ProcessStartInfo(PhotoFolderUrl){UseShellExecute=true});
+ var select=new Button{Dock=DockStyle.Top,Height=36,Text="Kết nối thư mục mới bằng Google Drive Desktop"};
+ var migrate=new Button{Dock=DockStyle.Top,Height=36,Text="Chuyển ảnh cũ trên máy này vào Drive mới",Enabled=PhotoWriter()&&root!=""};
+ select.Click+=(a,b)=>{using(var d=new FolderBrowserDialog{Description="Chọn thư mục trên Google Drive Desktop tương ứng với link Drive mới",ShowNewFolderButton=false}){if(root!="")d.SelectedPath=root;if(d.ShowDialog(f)!=DialogResult.OK)return;if(MessageBox.Show(f,"Xác nhận đây là thư mục Google Drive đã đồng bộ đúng với link mới:\r\n"+d.SelectedPath,"MCE | Xác nhận thư mục",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;try{App.Save(PhotoShareConfig(),d.SelectedPath);root=d.SelectedPath;info.Text="Thư viện Drive mới: "+PhotoFolderId+"\r\nĐã kết nối: "+root;migrate.Enabled=PhotoWriter();}catch(Exception ex){MessageBox.Show(f,ex.Message);}}};
+ migrate.Click+=(a,b)=>{try{MigrateCachedPhotos(root,f);}catch(Exception ex){MessageBox.Show(f,ex.Message);}};
  var refresh=new Button{Dock=DockStyle.Bottom,Height=36,Text="Kiểm tra lại / tải ảnh mới"};refresh.Click+=(a,b)=>{f.DialogResult=DialogResult.OK;};
- f.Controls.Add(select);f.Controls.Add(link);f.Controls.Add(info);f.Controls.Add(refresh);f.ShowDialog(this);
+ f.Controls.Add(migrate);f.Controls.Add(select);f.Controls.Add(link);f.Controls.Add(info);f.Controls.Add(refresh);f.ShowDialog(this);
  string c=photoKey;photoKey="";RefreshMaterialPhoto(c);
  }}
  void SaveApprovedPhoto(Bitmap bmp,string code){
