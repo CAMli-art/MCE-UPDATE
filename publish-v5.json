@@ -1,5 +1,5 @@
 {
-  "version": "5.7.5",
+  "version": "5.7.6",
   "source_mode": "files",
-  "notes": "Five-minute warehouse auto sync and prominent manual sync button with progress state."
+  "notes": "New shared Drive photo folder; per-folder configuration and non-overwriting migration of cached approved photos."
 }
