@@ -1,5 +1,5 @@
 {
-  "version": "5.8.0",
+  "version": "5.8.1",
   "source_mode": "files",
-  "notes": "Validated equipment catalog, stock safeguards, diagnostics, BOQ and scanner. Server ledger and Drive API photo read remain gated pending migration and deployment."
+  "notes": "Local Windows OCR with manual review; compact two-row transaction form; full-width history; verified Windows candidate CI. Existing server capability gates unchanged."
 }
