@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using System.Threading;
-class UpdateClient:WebClient { protected override WebRequest GetWebRequest(Uri address){var r=base.GetWebRequest(address);r.Timeout=12000;var h=r as HttpWebRequest;if(h!=null)h.ReadWriteTimeout=12000;return r;} }
+class UpdateClient:WebClient { protected override WebRequest GetWebRequest(Uri address){var r=base.GetWebRequest(address);r.Timeout=12000;r.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);var h=r as HttpWebRequest;if(h!=null){h.ReadWriteTimeout=12000;h.Headers[HttpRequestHeader.CacheControl]="no-cache, no-store";h.Headers[HttpRequestHeader.Pragma]="no-cache";}return r;} }
 static class Launcher {
  const string Root="https://raw.githubusercontent.com/CAMli-art/MCE-UPDATE/";
  static readonly string Dir=AppDomain.CurrentDomain.BaseDirectory;
@@ -52,10 +52,10 @@ static class Launcher {
   catch{RecoverInterrupted();throw;}
  }
  static void Update(){
-   var manifest=(Dictionary<string,object>)J.DeserializeObject(Encoding.UTF8.GetString(Fetch(Root+"main/latest-v5.json",65536)));
+   var manifest=(Dictionary<string,object>)J.DeserializeObject(Encoding.UTF8.GetString(Fetch(Root+"main/latest-v5.json?mce="+Guid.NewGuid().ToString("N"),65536)));
    var version=Ver(Str(Get(manifest,"version")));string commit=Str(Get(manifest,"commit"));if(!Regex.IsMatch(commit,@"\A[0-9a-f]{40}\z"))throw new Exception("Commit không hợp lệ.");
    Version local=new Version(5,1,0);try{local=Ver(Str(Get(Read(P("channel.json")),"version")));}catch{}
-   if(version<=local){Log("Đã ở phiên bản "+local);return;}if(File.Exists(P("rollback-block.txt"))&&File.ReadAllText(P("rollback-block.txt"),Encoding.UTF8).Trim()==version.ToString()){Log("Bỏ qua phiên bản đã phục hồi "+version);return;}
+   Log("Kiểm tra phiên bản: máy="+local+"; máy chủ="+version+"; commit="+commit);if(version<=local){Log("Đã ở phiên bản "+local);return;}if(File.Exists(P("rollback-block.txt"))&&File.ReadAllText(P("rollback-block.txt"),Encoding.UTF8).Trim()==version.ToString()){Log("Bỏ qua phiên bản đã phục hồi "+version);return;}
    var files=Get(manifest,"files") as Dictionary<string,object>;if(files==null||!files.ContainsKey("channel.json")||!files.ContainsKey("MCE.Client.exe")||files.Keys.Any(k=>k!="channel.json"&&k!="MCE.Client.exe"))throw new Exception("Danh sách file không hợp lệ.");
    var payload=new Dictionary<string,byte[]>();foreach(var item in files){string h=Str(item.Value);if(!Regex.IsMatch(h,@"\A[0-9a-f]{64}\z"))throw new Exception("SHA256 không hợp lệ.");byte[] bytes=Fetch(Root+commit+"/v5/"+item.Key,item.Key=="channel.json"?32768:80*1024*1024);if(Hash(bytes)!=h)throw new Exception("Sai SHA256: "+item.Key);payload[item.Key]=bytes;}
    var config=(Dictionary<string,object>)J.DeserializeObject(Encoding.UTF8.GetString(payload["channel.json"]));if(Ver(Str(Get(config,"version")))!=version)throw new Exception("Phiên bản cấu hình không khớp.");
