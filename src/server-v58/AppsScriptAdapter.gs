@@ -73,9 +73,9 @@ function mceV58PhotoGet(ctx,req){
   if(!folderId)throw new Error('PHOTO_NOT_CONFIGURED');
   const code=MceLedger.code(req.data&&req.data.code);
   // Admin validates the code against the live master before routing here.
-  // The legacy filename hash uses UTF-8 of the exact code; migration must check canonical names.
+  // The legacy filename hash uses SHA256 of trimmed uppercase code, encoded uppercase hex.
   const sha=Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,code,Utilities.Charset.UTF_8).map(b=>(b&255).toString(16).padStart(2,'0')).join('');
-  const files=DriveApp.getFolderById(folderId).getFilesByName(sha+'.jpg');
+  const files=DriveApp.getFolderById(folderId).getFilesByName(sha.toUpperCase()+'.jpg');
   if(!files.hasNext())return {found:false};
   const f=files.next();if(files.hasNext())throw new Error('PHOTO_DUPLICATE');
   if(f.getSize()>4*1024*1024||f.getMimeType()!=='image/jpeg')throw new Error('PHOTO_INVALID');
