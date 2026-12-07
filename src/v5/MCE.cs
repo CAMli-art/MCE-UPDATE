@@ -831,7 +831,7 @@ class MainForm:Form {
   if(!InlineRole()||busy)return;LoadDrafts();if(imageActive!=null&&imageActive.Reconcile){MessageBox.Show("Dòng đã gửi cần đối soát lịch sử trước.");return;}if(imageActive==null&&imageRows.Count(x=>!x.Saved)>=300){MessageBox.Show("Tối đa 300 dòng nháp.");return;}
   var row=imageActive??new ImageEntry.Row();bool added=imageActive==null;
   if(added){row.Source=entryMaterial.Text.Trim();imageRows.Add(row);}
-  row.Code=entryCode.Text.Trim();var named=entryItems.FirstOrDefault(x=>String.Equals(EntryLabel(x),entryMaterial.Text.Trim(),StringComparison.CurrentCultureIgnoreCase));row.SourceName=named==null?entryMaterial.Text.Trim():named[1];row.SourceSpec=entrySpec.Text;row.SourceUnit=entryUnit.Text;row.Qty=entryQty.Text;row.Kind=entryType.Text;row.Project=entryProject.Text;row.Note=entryNote.Text;
+  row.AutoMatched=false;row.Code=entryCode.Text.Trim();var named=entryItems.FirstOrDefault(x=>String.Equals(EntryLabel(x),entryMaterial.Text.Trim(),StringComparison.CurrentCultureIgnoreCase));row.SourceName=named==null?entryMaterial.Text.Trim():named[1];row.SourceSpec=entrySpec.Text;row.SourceUnit=entryUnit.Text;row.Qty=entryQty.Text;row.Kind=entryType.Text;row.Project=entryProject.Text;row.Note=entryNote.Text;
   try{PersistDrafts();ResetEntry();entryMessage.Text="Đã lưu nháp trên máy. Chưa tính tồn kho."; }catch(Exception ex){if(added)imageRows.Remove(row);MessageBox.Show("Chưa lưu được nháp: "+ex.Message);}
  }
  async void SaveEntry(){if(entrySaving||busy||!InlineRole())return;if(!ValidateEntry()){SaveEntryDraft();return;}if(!CanWrite())return;
@@ -867,7 +867,7 @@ class MainForm:Form {
   bool visible=history&&(InlineRole()||demoPreview)&&imageRows.Any(r=>!r.Saved);
   panel.Visible=visible;layout.RowStyles[1].Height=visible?185:0;
   imageDraftGrid.Rows.Clear();if(!visible)return;
-  foreach(var r in imageRows.Where(x=>!x.Saved)){int i=imageDraftGrid.Rows.Add((r.SourceName==""?r.Source:r.SourceName+" | "+r.SourceSpec),r.SourceUnit,r.Qty,r.Kind,r.Project,r.Code,r.Reconcile?"KIỂM TRA LỊCH SỬ":r==imageActive?"ĐANG SỬA":r.Code==""?"Chưa chọn mã":"Chờ kiểm tra");imageDraftGrid.Rows[i].Tag=r;imageDraftGrid.Rows[i].DefaultCellStyle.BackColor=r==imageActive?Color.LightCyan:Color.LemonChiffon;}
+  foreach(var r in imageRows.Where(x=>!x.Saved)){int i=imageDraftGrid.Rows.Add((r.SourceName==""?r.Source:r.SourceName+" | "+r.SourceSpec),r.SourceUnit,r.Qty,r.Kind,r.Project,r.Code,r.Reconcile?"KIỂM TRA LỊCH SỬ":r==imageActive?"ĐANG SỬA":r.Code==""?"Chưa chọn mã":r.AutoMatched?"Tự khớp mã":"Chờ kiểm tra");imageDraftGrid.Rows[i].Tag=r;imageDraftGrid.Rows[i].DefaultCellStyle.BackColor=r==imageActive?Color.LightCyan:Color.LemonChiffon;}
  }
  void LoadNextImageDraft(){var row=imageRows.FirstOrDefault(r=>!r.Saved&&r!=imageActive);if(row==null){entryMessage.Text="Không còn dòng ảnh chờ khác.";return;}LoadImageDraft(row);}
  void LoadImageDraft(ImageEntry.Row row){
@@ -876,7 +876,7 @@ class MainForm:Form {
   FillImageDraft(row);
  }
  void FillImageDraft(ImageEntry.Row row){
-  imageActive=row;entryFilling=true;try{entryType.SelectedItem=row.Kind;entryCode.Text=row.Code;entryMaterial.Text=row.SourceName;entrySpec.Text=row.SourceSpec;entryUnit.Text=row.SourceUnit;entryQty.Text=row.Qty;entryProject.Text=row.Project;entryNote.Text=row.Note;entryBalance.Text="";}finally{entryFilling=false;}if(row.Code==""){var match=AutoMaterial(entryItems,row.SourceName,row.SourceSpec,row.SourceUnit);if(match!=null)SetEntryMaterial(match,true);}else{var match=entryItems.FirstOrDefault(x=>MceSafety.Code(x[0])==MceSafety.Code(row.Code));if(match!=null){entryFilling=true;try{if(entrySpec.Text=="")entrySpec.Text=match[2];if(entryUnit.Text=="")entryUnit.Text=match[5];if(entryMaterial.Text=="")entryMaterial.Text=EntryLabel(match);entryBalance.Text=match[10];}finally{entryFilling=false;}}}ValidateEntry();RefreshImageDrafts();
+  imageActive=row;entryFilling=true;try{entryType.SelectedItem=row.Kind;entryCode.Text=row.Code;entryMaterial.Text=row.SourceName;entrySpec.Text=row.SourceSpec;entryUnit.Text=row.SourceUnit;entryQty.Text=row.Qty;entryProject.Text=row.Project;entryNote.Text=row.Note;entryBalance.Text="";}finally{entryFilling=false;}if(row.Code!=""){var match=entryItems.FirstOrDefault(x=>MceSafety.Code(x[0])==MceSafety.Code(row.Code));if(match!=null){entryFilling=true;try{if(row.AutoMatched||entrySpec.Text=="")entrySpec.Text=match[2];if(row.AutoMatched||entryUnit.Text=="")entryUnit.Text=match[5];if(row.AutoMatched||entryMaterial.Text=="")entryMaterial.Text=EntryLabel(match);entryBalance.Text=match[10];}finally{entryFilling=false;}}}ValidateEntry();RefreshImageDrafts();
   entryMessage.Text="Dòng ảnh: "+row.Source+" | Chọn vật tư đúng mã rồi lưu.";entryMaterial.Focus();
  }
  void OpenImageEntry(){
@@ -889,7 +889,7 @@ class MainForm:Form {
    var incoming=imageStaging.Where(x=>!x.Saved).ToArray();if(incoming.Length==0)return;
    if(imageRows.Count(x=>!x.Saved)+incoming.Length>300){MessageBox.Show("Tối đa 300 dòng nháp trong trang Xuất nhập. Xử lý bớt trước.");return;}
    if(incoming.Any(p=>imageRows.Any(q=>q.Source==p.Source&&q.Kind==p.Kind&&q.Project==p.Project))&&MessageBox.Show("Có dòng giống dữ liệu đã chuyển trước đó. Chỉ tiếp tục nếu đây là chứng từ khác.","MCE",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
-   foreach(var row in incoming){if(row.Code==""){var match=AutoMaterial(stock,row.SourceName,row.SourceSpec,row.SourceUnit);if(match!=null)row.Code=match[0];}}imageRows.AddRange(incoming);try{PersistDrafts();}catch(Exception ex){foreach(var row in incoming)imageRows.Remove(row);MessageBox.Show("Chưa lưu được danh sách nháp: "+ex.Message);return;}imageStaging.Clear();
+   imageRows.AddRange(incoming);try{PersistDrafts();}catch(Exception ex){foreach(var row in incoming)imageRows.Remove(row);MessageBox.Show("Chưa lưu được danh sách nháp: "+ex.Message);return;}imageStaging.Clear();
    CloseEmbeddedPage();history=true;title.Text="Lịch sử nhập xuất";group.Enabled=false;workspaceFilter="all";historyKind="all";search.Clear();Render();
    if(imageActive==null&&entryMaterial.Text.Trim()=="")FillImageDraft(incoming[0]);
    entryMessage.Text="Đã chuyển "+incoming.Length+" dòng nháp. Bổ sung mã ở đây; chưa ghi kho.";RefreshImageDrafts();
