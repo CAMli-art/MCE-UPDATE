@@ -1,5 +1,5 @@
 {
-  "version": "5.8.4",
+  "version": "5.8.5",
   "source_mode": "files",
-  "notes": "Embedded dashboard and machine catalog, full material catalog, simplified warehouse navigation; preserves Gemini image drafts and auto update. Windows validation passed."
+  "notes": "Editable code/unit/spec, automatic unique catalog matching, persistent local incomplete drafts. Windows candidate validation passed; preserves stock posting validation."
 }
