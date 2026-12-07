@@ -1,5 +1,5 @@
 {
-  "version": "5.8.2",
+  "version": "5.8.3",
   "source_mode": "files",
-  "notes": "Gemini image extraction, manual rotation, exact local material matching, manual review. Windows candidate CI passed; live Gemini API requires configured key."
+  "notes": "Transfer all image rows into transaction drafts without requiring MCE codes until save. Guard duplicate extraction and ambiguous quantities. Windows candidate CI passed."
 }
