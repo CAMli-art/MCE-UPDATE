@@ -1,7 +1,7 @@
 name: MCE V5.8 candidate validation (never publishes)
 on:
   push:
-    branches: ['upgrade/v5.8.0-rc1', 'upgrade/v5.8.1-image-entry']
+    branches: ['upgrade/v5.8.0-rc1', 'upgrade/v5.8.1-image-entry', 'fix/gemini-image-import']
   workflow_dispatch:
 permissions:
   contents: read
@@ -46,7 +46,7 @@ jobs:
             throw 'UI preview failed'
           }
       - name: Validate compact entry layout and image review window
-        if: github.ref == 'refs/heads/upgrade/v5.8.1-image-entry'
+        if: github.ref == 'refs/heads/upgrade/v5.8.1-image-entry' || github.ref == 'refs/heads/fix/gemini-image-import'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
