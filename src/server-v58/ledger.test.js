@@ -1,0 +1,28 @@
+'use strict';
+const assert=require('node:assert/strict');
+const L=require('./ledger.js');
+const s=L.state();
+let serial=1;const id=()=>('00000000-0000-4000-8000-'+String(serial++).padStart(12,'0'));
+const admin={sub:'admin-test',role:'admin',enabled:true}, kho={sub:'kho-test',role:'kho',enabled:true};
+const viewer={sub:'viewer-test',role:'xem',enabled:true};
+const c='MCE-TEST';
+L.opening(s,c,'KHO','20',id());
+function move(ctx,from,to,qty,rid=id()){const q={id:rid,action:'transfer',data:{code:c,from,to,qty}};const p=L.prepare(s,ctx,q);if(!p.duplicate)L.replay(s,p.event);return p;}
+move(kho,'KHO','XUONG','8');const req=id();
+move(kho,'XUONG','CT:PL','3',req);
+assert.deepEqual(L.rows(s),[{code:c,location:'CT:PL',qty:3},{code:c,location:'KHO',qty:12},{code:c,location:'XUONG',qty:5}]);
+assert.equal(move(kho,'XUONG','CT:PL','3',req).duplicate,true);
+assert.throws(()=>move(kho,'XUONG','CT:PL','2',req),/ID_CONFLICT/);
+assert.throws(()=>move(admin,'XUONG','CT:PL','6'),/INSUFFICIENT/);
+assert.throws(()=>move(viewer,'KHO','XUONG','1'),/FORBIDDEN/);
+assert.throws(()=>move({...kho,enabled:false},'KHO','XUONG','1'),/FORBIDDEN/);
+assert.throws(()=>move(kho,'KHO','KHO','1'),/SAME_LOCATION/);
+assert.throws(()=>move(kho,'KHO','CT:PL','0'),/INVALID_QUANTITY/);
+assert.throws(()=>move(kho,'KHO','CT:PL','1,5'),/INVALID_QUANTITY/);
+assert.throws(()=>move(kho,'KHO','CT:PL','0.0000001'),/INVALID_QUANTITY/);
+assert.throws(()=>L.prepare(s,kho,{id:id(),action:'adjustIn',data:{code:c,to:'KHO',qty:'1',note:'test'}}),/FORBIDDEN/);
+const use=L.prepare(s,kho,{id:id(),action:'consume',data:{code:c,from:'CT:PL',qty:'0.5'}});
+L.replay(s,use.event);
+assert.equal(L.rows(s).reduce((n,r)=>n+r.qty,0),19.5);
+assert.equal(L.units('1.000001'),1000001);
+console.log('Ledger tests passed: transfer conservation, retry, collision, negative, permissions, precision and consumption.');
