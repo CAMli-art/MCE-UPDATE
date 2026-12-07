@@ -1,7 +1,7 @@
 name: MCE V5.8 candidate validation (never publishes)
 on:
   push:
-    branches: ['upgrade/v5.8.0-rc1', 'upgrade/v5.8.1-image-entry', 'fix/gemini-image-import', 'fix/image-drafts-to-transactions', 'upgrade/v5.8.4-dashboard', 'fix/v5.8.5-flexible-entry', 'fix/v5.8.6-image-auto-match']
+    branches: ['upgrade/v5.8.0-rc1', 'upgrade/v5.8.1-image-entry', 'fix/gemini-image-import', 'fix/image-drafts-to-transactions', 'upgrade/v5.8.4-dashboard', 'fix/v5.8.5-flexible-entry', 'fix/v5.8.6-image-auto-match', 'fix/v5.8.7-readable-grid']
   workflow_dispatch:
 permissions:
   contents: read
@@ -46,14 +46,14 @@ jobs:
             throw 'UI preview failed'
           }
       - name: Validate compact entry layout and image review window
-        if: github.ref == 'refs/heads/upgrade/v5.8.1-image-entry' || github.ref == 'refs/heads/fix/gemini-image-import' || github.ref == 'refs/heads/fix/image-drafts-to-transactions' || github.ref == 'refs/heads/upgrade/v5.8.4-dashboard' || github.ref == 'refs/heads/fix/v5.8.5-flexible-entry' || github.ref == 'refs/heads/fix/v5.8.6-image-auto-match'
+        if: github.ref == 'refs/heads/upgrade/v5.8.1-image-entry' || github.ref == 'refs/heads/fix/gemini-image-import' || github.ref == 'refs/heads/fix/image-drafts-to-transactions' || github.ref == 'refs/heads/upgrade/v5.8.4-dashboard' || github.ref == 'refs/heads/fix/v5.8.5-flexible-entry' || github.ref == 'refs/heads/fix/v5.8.6-image-auto-match' || github.ref == 'refs/heads/fix/v5.8.7-readable-grid'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $exe = (Resolve-Path rc-out/MCE.Client.exe).Path
-          foreach ($name in @('compact-ui-preview.png','image-entry-preview.png','compact-draft-preview.png','dashboard-preview.png')) {
+          foreach ($name in @('compact-ui-preview.png','image-entry-preview.png','compact-draft-preview.png','dashboard-preview.png','compact-lookup-preview.png','lookup-preview.png')) {
             $file = Join-Path (Get-Location).Path ("rc-out/" + $name)
-            $mode = if ($name -like 'compact*' -or $name -like 'dashboard*') {'--ui-preview'} else {'--image-preview'}
+            $mode = if ($name -like 'compact*' -or $name -like 'dashboard*' -or $name -like 'lookup*') {'--ui-preview'} else {'--image-preview'}
             $p = Start-Process -FilePath $exe -ArgumentList ($mode + ' "' + $file + '"') -PassThru
             if (!$p.WaitForExit(30000)) { $p.Kill(); throw "Preview timeout: $name" }
             if ($p.ExitCode -ne 0 -or !(Test-Path $file)) {
