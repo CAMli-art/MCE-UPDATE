@@ -709,7 +709,7 @@ class MainForm:Form {
  entrySpec=new TextBox{ReadOnly=true};entryUnit=new TextBox{ReadOnly=true};entryQty=new TextBox{Text="1"};entryProject=new ComboBox{DropDownStyle=ComboBoxStyle.DropDown,Text="Xưởng",AutoCompleteMode=AutoCompleteMode.SuggestAppend,AutoCompleteSource=AutoCompleteSource.ListItems};
  entryActor=new TextBox{ReadOnly=true};entryNote=new TextBox();entryBalance=new TextBox{ReadOnly=true};entryCheck=new Label{Text="CHƯA ĐỦ",TextAlign=ContentAlignment.MiddleCenter};
  Control[] fields={entryDate,entryType,entryCode,entryMaterial,entrySpec,entryUnit,entryQty,entryProject,entryActor,entryNote,entryBalance,entryCheck};for(int k=0;k<fields.Length;k++){fields[k].Dock=DockStyle.Fill;fields[k].Margin=new Padding(2,4,2,2);var tb=fields[k] as TextBox;if(tb!=null)tb.BackColor=tb.ReadOnly?Color.FromArgb(240,244,249):Color.FromArgb(230,247,255);t.Controls.Add(fields[k],k,1);}
- var bar=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,Margin=new Padding(0)};
+ var bar=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true,Margin=new Padding(0)};
  entrySave=CleanButton("Lưu giao dịch",()=>SaveEntry());entrySave.BackColor=Color.FromArgb(255,133,0);entrySave.ForeColor=Color.FromArgb(20,43,61);entrySave.Dock=DockStyle.Fill;entrySave.Margin=new Padding(2);entrySave.Font=new Font("Segoe UI",9,FontStyle.Bold);t.Controls.Add(entrySave,12,1);t.Controls.Add(new Label{Text="THAO TÁC",Dock=DockStyle.Fill,BackColor=navy,ForeColor=Color.White,TextAlign=ContentAlignment.MiddleCenter},12,0);bar.Controls.Add(CleanButton("Nhập từ ảnh",()=>OpenImageEntry()));bar.Controls.Add(CleanButton("Danh sách ảnh chờ",()=>OpenImageEntry()));bar.Controls.Add(CleanButton("Xóa dòng nhập",()=>ResetEntry()));entryMessage=new Label{AutoSize=true,Padding=new Padding(8,8,0,0),ForeColor=Color.White};bar.Controls.Add(entryMessage);entryPanel.Controls.Add(bar,0,2);
  entryMaterial.TextChanged+=(a,b)=>ResolveEntry();entryMaterial.SelectedIndexChanged+=(a,b)=>ResolveEntry();entryQty.TextChanged+=(a,b)=>ValidateEntry();entryType.SelectedIndexChanged+=(a,b)=>ValidateEntry();entryProject.TextChanged+=(a,b)=>ValidateEntry();entryPanel.Visible=false;
  }
@@ -945,6 +945,7 @@ sealed class ImageEntry:Form {
    var qty=ExplicitQty.Matches(line);
    if(qty.Count==1)r.Qty=NormalQty(qty[0].Groups[1].Value);
    else if(qty.Count==0&&parts.Length==2)r.Qty=NormalQty(parts[1]);
+   else if(qty.Count==0&&codes.Count==1&&codes[0].Index==0)r.Qty=NormalQty(line.Substring(codes[0].Length));
    // No inference from arbitrary numbers such as model, size, price or date.
    rows.Add(r);
   }
@@ -984,7 +985,7 @@ Add-Type -AssemblyName System.Runtime.WindowsRuntime
 [Windows.Graphics.Imaging.SoftwareBitmap,Windows.Graphics.Imaging,ContentType=WindowsRuntime] | Out-Null
 [Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime] | Out-Null
 [Windows.Media.Ocr.OcrResult,Windows.Foundation,ContentType=WindowsRuntime] | Out-Null
-$method=[System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.IsGenericMethodDefinition -and $_.GetGenericArguments().Count -eq 1 -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation' + [char]96 + '1' } | Select-Object -First 1
+$method=[System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.IsGenericMethodDefinition -and $_.GetGenericArguments().Count -eq 1 -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq ('IAsyncOperation' + [char]96 + '1') } | Select-Object -First 1
 if(!$method){throw 'WinRT task bridge unavailable'}
 function Await($op,[Type]$t){$task=$method.MakeGenericMethod($t).Invoke($null,@($op));$task.GetAwaiter().GetResult()}
 $engine=[Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
@@ -1029,15 +1030,15 @@ try{
   scan.Text="Đọc chữ từ ảnh";scan.AutoSize=true;scan.Height=32;scan.Click+=async(a,e)=>await Scan();controls.Controls.Add(scan);
   kind.DropDownStyle=ComboBoxStyle.DropDownList;kind.Items.AddRange(new object[]{"NHẬP","XUẤT"});kind.SelectedItem=type=="NHẬP"?"NHẬP":"XUẤT";kind.Width=100;controls.Controls.Add(kind);
   controls.Controls.Add(new Label{Text="Dự án / bộ phận:",AutoSize=true,Padding=new Padding(4,8,0,0)});project.Text=projectName;project.Width=160;controls.Controls.Add(project);
-  parse.Text="Tách dòng vào danh sách";parse.AutoSize=true;parse.Height=32;parse.Click+=(a,e)=>{if(loading)return;Capture();var parsed=Parse(extracted.Text,stock,kind.Text,project.Text.Trim());if(parsed.Count==0){notice.Text="Chưa có văn bản.";return;}if(queue.Count+parsed.Count>300){MessageBox.Show("Tối đa 300 dòng chờ; xử lý hoặc xóa bớt.");return;}queue.AddRange(parsed);Redraw();notice.Text="Đã thêm "+parsed.Count+" dòng nháp. Chỉnh mã, SL và dự án rồi chọn từng dòng." ;};controls.Controls.Add(parse);
+  parse.Text="Tách dòng vào danh sách";parse.AutoSize=true;parse.Height=32;parse.Click+=(a,e)=>{if(loading)return;Capture();var parsed=Parse(extracted.Text,stock,kind.Text,project.Text.Trim());if(parsed.Count==0){notice.Text="Chưa có văn bản.";return;}if(parsed.Any(p=>queue.Any(q=>q.Source==p.Source&&q.Code==p.Code&&q.Qty==p.Qty&&q.Kind==p.Kind&&q.Project==p.Project))&&MessageBox.Show("Có dòng ảnh giống dòng đã thêm hoặc đã lưu. Chỉ thêm lại nếu là giao dịch khác. Tiếp tục?","MCE",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;if(queue.Count+parsed.Count>300){MessageBox.Show("Tối đa 300 dòng chờ; xử lý hoặc xóa bớt.");return;}queue.AddRange(parsed);Redraw();notice.Text="Đã thêm "+parsed.Count+" dòng nháp. Chỉnh mã, SL và dự án rồi chọn từng dòng." ;};controls.Controls.Add(parse);
   root.Controls.Add(controls,0,0);
-  var split=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Vertical,SplitterDistance=540};
+  var split=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Vertical,Width=1100,SplitterDistance=540};
   preview.Dock=DockStyle.Fill;preview.SizeMode=PictureBoxSizeMode.Zoom;preview.BackColor=Color.FromArgb(232,238,245);split.Panel1.Controls.Add(preview);
   extracted.Dock=DockStyle.Fill;extracted.Multiline=true;extracted.ScrollBars=ScrollBars.Both;extracted.WordWrap=false;split.Panel2.Controls.Add(extracted);root.Controls.Add(split,0,1);
   table.Dock=DockStyle.Fill;table.AllowUserToAddRows=false;table.AllowUserToDeleteRows=false;table.RowHeadersVisible=false;table.SelectionMode=DataGridViewSelectionMode.FullRowSelect;table.MultiSelect=false;table.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.None;
   string[] headers={"Dòng đọc từ ảnh","Mã MCE","Tên / thông số (theo kho)","SL","Loại","Dự án","Ghi chú","Kiểm tra"};
   int[] widths={230,110,235,70,75,130,130,140};
-  for(int i=0;i<headers.Length;i++){int col=table.Columns.Add("c"+i,headers[i]);table.Columns[col].Width=widths[i];table.Columns[col].ReadOnly=i==0||i==2||i==7;}
+  for(int i=0;i<headers.Length;i++){int col=table.Columns.Add("c"+i,headers[i]);table.Columns[col].Width=widths[i];table.Columns[col].SortMode=DataGridViewColumnSortMode.NotSortable;table.Columns[col].ReadOnly=i==0||i==2||i==7;}
   table.CellEndEdit+=(a,e)=>{if(e.RowIndex>=0&&e.RowIndex<queue.Count){Capture();UpdateRow(e.RowIndex);}};
   root.Controls.Add(table,0,2);
   var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true};
@@ -1070,6 +1071,6 @@ try{
   Action update=()=>{string q=search.Text.Trim();candidates=stock.Where(r=>r.Length>=12&&(q==""||String.Join(" ",r.Take(7)).IndexOf(q,StringComparison.CurrentCultureIgnoreCase)>=0)).Take(300).ToList();list.Items.Clear();list.Items.AddRange(candidates.Select(r=>r[0]+" | "+r[1]+" | "+r[2]+" | "+r[5]).Cast<object>().ToArray());};
   search.TextChanged+=(a,e)=>update();var ok=new Button{Text="Chọn",Dock=DockStyle.Bottom,DialogResult=DialogResult.OK};f.Controls.Add(list);f.Controls.Add(search);f.Controls.Add(ok);update();if(f.ShowDialog(this)==DialogResult.OK&&list.SelectedIndex>=0){queue[i].Code=candidates[list.SelectedIndex][0];table.Rows[i].Cells[1].Value=queue[i].Code;UpdateRow(i);}
  }}
- void AcceptRow(){if(loading)return;Capture();int i=Index();if(i<0)return;var r=queue[i];string problem=Problem(r,stock);if(problem!="CHỜ XÁC NHẬN"){MessageBox.Show(problem);return;}var m=Exact(stock,r.Code);r.Code=m[0];r.Qty=NormalQty(r.Qty);Chosen=r;DialogResult=DialogResult.OK;Close();}
+ void AcceptRow(){if(loading)return;Capture();int i=Index();if(i<0)return;var r=queue[i];string problem=Problem(r,stock);if(problem!="CHỜ XÁC NHẬN"){MessageBox.Show(problem);return;}var m=Exact(stock,r.Code);r.Code=m[0];r.Qty=NormalQty(r.Qty);table.Rows[i].Cells[1].Value=r.Code;table.Rows[i].Cells[3].Value=r.Qty;Chosen=r;DialogResult=DialogResult.OK;Close();}
  protected override void Dispose(bool disposing){if(disposing&&preview.Image!=null){var b=preview.Image;preview.Image=null;b.Dispose();}base.Dispose(disposing);}
 }
