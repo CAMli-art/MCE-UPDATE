@@ -1,5 +1,5 @@
 {
-  "version": "5.8.1",
+  "version": "5.8.2",
   "source_mode": "files",
-  "notes": "Local Windows OCR with manual review; compact two-row transaction form; full-width history; verified Windows candidate CI. Existing server capability gates unchanged."
+  "notes": "Gemini image extraction, manual rotation, exact local material matching, manual review. Windows candidate CI passed; live Gemini API requires configured key."
 }
