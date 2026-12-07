@@ -1,0 +1,53 @@
+name: MCE V5.8 candidate validation (never publishes)
+on:
+  push:
+    branches: ['upgrade/v5.8.0-rc1']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile client and run isolated tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force rc-out | Out-Null
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          if (!(Test-Path $csc)) { throw 'Missing Windows compiler' }
+          $src = @('src/v5/MCE.cs','src/v5/Backend.cs') | ForEach-Object { (Resolve-Path $_).Path }
+          $output = Join-Path (Get-Location).Path 'rc-out\MCE.Client.exe'
+          & $csc /nologo /target:winexe /optimize+ /codepage:65001 "/out:$output" /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Security.dll @src
+          if ($LASTEXITCODE -ne 0) { throw 'Client compilation failed' }
+          $p = Start-Process -FilePath $output -ArgumentList '--self-test' -PassThru
+          if (!$p.WaitForExit(30000)) { $p.Kill(); throw 'Self-test timeout' }
+          if ($p.ExitCode -ne 0) { throw 'Self-test failed' }
+          '{"version":"5.8.0","sync_seconds":300}' | Set-Content rc-out/channel.json -Encoding utf8NoBOM
+          $preview = Join-Path (Get-Location).Path 'rc-out\ui-preview.png'
+          $ui = Start-Process -FilePath $output -ArgumentList ('--ui-preview "' + $preview + '"') -PassThru
+          if (!$ui.WaitForExit(30000)) { $ui.Kill(); throw 'UI preview timeout' }
+          if ($ui.ExitCode -ne 0 -or !(Test-Path $preview)) {
+            if (Test-Path "$preview.error.txt") { Get-Content "$preview.error.txt" }
+            throw 'UI preview failed'
+          }
+      - name: Compile launcher and installer; test embedded resources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $launcher = Join-Path (Get-Location).Path 'rc-out\MCE.exe'
+          $setup = Join-Path (Get-Location).Path 'rc-out\MCE-Setup-Admin.exe'
+          & $csc /nologo /target:winexe /optimize+ /codepage:65001 "/out:$launcher" /r:System.dll /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll (Resolve-Path src/setup/Updater.cs).Path
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher compilation failed' }
+          & $csc /nologo /target:winexe /optimize+ /codepage:65001 "/out:$setup" /r:System.dll /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /resource:rc-out/MCE.exe,MCE.exe /resource:rc-out/MCE.Client.exe,MCE.Client.exe /resource:rc-out/channel.json,channel.json (Resolve-Path src/setup/Setup.cs).Path
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
+          $p = Start-Process -FilePath $setup -ArgumentList '--self-test' -PassThru
+          if (!$p.WaitForExit(30000)) { $p.Kill(); throw 'Installer test timeout' }
+          if ($p.ExitCode -ne 0) { throw 'Installer test failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mce-v580-candidate-not-for-production
+          path: rc-out/
