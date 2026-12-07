@@ -1,7 +1,7 @@
 name: MCE V5.8 candidate validation (never publishes)
 on:
   push:
-    branches: ['upgrade/v5.8.0-rc1', 'upgrade/v5.8.1-image-entry', 'fix/gemini-image-import', 'fix/image-drafts-to-transactions']
+    branches: ['upgrade/v5.8.0-rc1', 'upgrade/v5.8.1-image-entry', 'fix/gemini-image-import', 'fix/image-drafts-to-transactions', 'upgrade/v5.8.4-dashboard']
   workflow_dispatch:
 permissions:
   contents: read
@@ -46,14 +46,14 @@ jobs:
             throw 'UI preview failed'
           }
       - name: Validate compact entry layout and image review window
-        if: github.ref == 'refs/heads/upgrade/v5.8.1-image-entry' || github.ref == 'refs/heads/fix/gemini-image-import' || github.ref == 'refs/heads/fix/image-drafts-to-transactions'
+        if: github.ref == 'refs/heads/upgrade/v5.8.1-image-entry' || github.ref == 'refs/heads/fix/gemini-image-import' || github.ref == 'refs/heads/fix/image-drafts-to-transactions' || github.ref == 'refs/heads/upgrade/v5.8.4-dashboard'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $exe = (Resolve-Path rc-out/MCE.Client.exe).Path
-          foreach ($name in @('compact-ui-preview.png','image-entry-preview.png','compact-draft-preview.png')) {
+          foreach ($name in @('compact-ui-preview.png','image-entry-preview.png','compact-draft-preview.png','dashboard-preview.png')) {
             $file = Join-Path (Get-Location).Path ("rc-out/" + $name)
-            $mode = if ($name -like 'compact*') {'--ui-preview'} else {'--image-preview'}
+            $mode = if ($name -like 'compact*' -or $name -like 'dashboard*') {'--ui-preview'} else {'--image-preview'}
             $p = Start-Process -FilePath $exe -ArgumentList ($mode + ' "' + $file + '"') -PassThru
             if (!$p.WaitForExit(30000)) { $p.Kill(); throw "Preview timeout: $name" }
             if ($p.ExitCode -ne 0 -or !(Test-Path $file)) {
