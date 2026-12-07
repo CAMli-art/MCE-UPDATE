@@ -1,5 +1,5 @@
 {
-  "version": "5.8.5",
+  "version": "5.8.6",
   "source_mode": "files",
-  "notes": "Editable code/unit/spec, automatic unique catalog matching, persistent local incomplete drafts. Windows candidate validation passed; preserves stock posting validation."
+  "notes": "Gemini image rows auto-split and match unique existing catalog codes; ranked similar suggestions; preserves ambiguity review and persistent drafts. Windows candidate validation passed."
 }
