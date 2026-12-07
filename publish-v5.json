@@ -1,5 +1,5 @@
 {
-  "version": "5.7.6",
+  "version": "5.8.0",
   "source_mode": "files",
-  "notes": "New shared Drive photo folder; per-folder configuration and non-overwriting migration of cached approved photos."
+  "notes": "Validated equipment catalog, stock safeguards, diagnostics, BOQ and scanner. Server ledger and Drive API photo read remain gated pending migration and deployment."
 }
