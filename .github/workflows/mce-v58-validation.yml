@@ -11,6 +11,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Test isolated server ledger with synthetic data
+        shell: pwsh
+        run: |
+          node src/server-v58/ledger.test.js
+          if ($LASTEXITCODE -ne 0) { throw 'Ledger tests failed' }
+          Get-Content src/server-v58/AppsScriptAdapter.gs -Raw | node --check
+          if ($LASTEXITCODE -ne 0) { throw 'Apps Script adapter syntax check failed' }
       - name: Compile client and run isolated tests
         shell: pwsh
         run: |
