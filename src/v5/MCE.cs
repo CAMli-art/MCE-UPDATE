@@ -771,11 +771,11 @@ class MainForm:Form {
  if(entryProject.Items.Count!=projects.Length||!projects.SequenceEqual(entryProject.Items.Cast<string>())){entryProject.AutoCompleteMode=AutoCompleteMode.None;entryProject.Items.Clear();entryProject.Items.AddRange(projects.Cast<object>().ToArray());entryProject.Text=project;entryProject.AutoCompleteMode=AutoCompleteMode.SuggestAppend;}
  LoadDrafts();ValidateEntry();
  }
- static string MatchText(string value){
+ internal static string MatchText(string value){
   var sb=new StringBuilder();foreach(char c in (value??"").ToLowerInvariant().Normalize(NormalizationForm.FormD)){if(CharUnicodeInfo.GetUnicodeCategory(c)==UnicodeCategory.NonSpacingMark)continue;sb.Append(c=='đ'?'d':c);}
   return System.Text.RegularExpressions.Regex.Replace(sb.ToString().Normalize(),@"\s+"," ").Trim();
  }
- static string[] AutoMaterial(IEnumerable<string[]> items,string name,string spec,string unit){
+ internal static string[] AutoMaterial(IEnumerable<string[]> items,string name,string spec,string unit){
   string n=MatchText(name),p=MatchText(spec),u=MatchText(unit);if(n=="")return null;
   var same=items.Where(r=>r.Length>=12&&MatchText(r[1])==n&&(p==""||MatchText(r[2])==p)&&(u==""||MatchText(r[5])==u)).ToArray();
   return same.Length==1&&!new[]{"TRÙNG MÃ","CẦN ĐỐI SOÁT"}.Contains(same[0][11])?same[0]:null;
@@ -831,7 +831,7 @@ class MainForm:Form {
   if(!InlineRole()||busy)return;LoadDrafts();if(imageActive!=null&&imageActive.Reconcile){MessageBox.Show("Dòng đã gửi cần đối soát lịch sử trước.");return;}if(imageActive==null&&imageRows.Count(x=>!x.Saved)>=300){MessageBox.Show("Tối đa 300 dòng nháp.");return;}
   var row=imageActive??new ImageEntry.Row();bool added=imageActive==null;
   if(added){row.Source=entryMaterial.Text.Trim();imageRows.Add(row);}
-  row.Code=entryCode.Text.Trim();var named=entryItems.FirstOrDefault(x=>String.Equals(EntryLabel(x),entryMaterial.Text.Trim(),StringComparison.CurrentCultureIgnoreCase));row.SourceName=named==null?entryMaterial.Text.Trim():named[1];row.SourceSpec=entrySpec.Text;row.SourceUnit=entryUnit.Text;row.Qty=entryQty.Text;row.Kind=entryType.Text;row.Project=entryProject.Text;row.Note=entryNote.Text;
+  row.AutoMatched=false;row.Code=entryCode.Text.Trim();var named=entryItems.FirstOrDefault(x=>String.Equals(EntryLabel(x),entryMaterial.Text.Trim(),StringComparison.CurrentCultureIgnoreCase));row.SourceName=named==null?entryMaterial.Text.Trim():named[1];row.SourceSpec=entrySpec.Text;row.SourceUnit=entryUnit.Text;row.Qty=entryQty.Text;row.Kind=entryType.Text;row.Project=entryProject.Text;row.Note=entryNote.Text;
   try{PersistDrafts();ResetEntry();entryMessage.Text="Đã lưu nháp trên máy. Chưa tính tồn kho."; }catch(Exception ex){if(added)imageRows.Remove(row);MessageBox.Show("Chưa lưu được nháp: "+ex.Message);}
  }
  async void SaveEntry(){if(entrySaving||busy||!InlineRole())return;if(!ValidateEntry()){SaveEntryDraft();return;}if(!CanWrite())return;
@@ -867,7 +867,7 @@ class MainForm:Form {
   bool visible=history&&(InlineRole()||demoPreview)&&imageRows.Any(r=>!r.Saved);
   panel.Visible=visible;layout.RowStyles[1].Height=visible?185:0;
   imageDraftGrid.Rows.Clear();if(!visible)return;
-  foreach(var r in imageRows.Where(x=>!x.Saved)){int i=imageDraftGrid.Rows.Add((r.SourceName==""?r.Source:r.SourceName+" | "+r.SourceSpec),r.SourceUnit,r.Qty,r.Kind,r.Project,r.Code,r.Reconcile?"KIỂM TRA LỊCH SỬ":r==imageActive?"ĐANG SỬA":r.Code==""?"Chưa chọn mã":"Chờ kiểm tra");imageDraftGrid.Rows[i].Tag=r;imageDraftGrid.Rows[i].DefaultCellStyle.BackColor=r==imageActive?Color.LightCyan:Color.LemonChiffon;}
+  foreach(var r in imageRows.Where(x=>!x.Saved)){int i=imageDraftGrid.Rows.Add((r.SourceName==""?r.Source:r.SourceName+" | "+r.SourceSpec),r.SourceUnit,r.Qty,r.Kind,r.Project,r.Code,r.Reconcile?"KIỂM TRA LỊCH SỬ":r==imageActive?"ĐANG SỬA":r.Code==""?"Chưa chọn mã":r.AutoMatched?"Tự khớp mã":"Chờ kiểm tra");imageDraftGrid.Rows[i].Tag=r;imageDraftGrid.Rows[i].DefaultCellStyle.BackColor=r==imageActive?Color.LightCyan:Color.LemonChiffon;}
  }
  void LoadNextImageDraft(){var row=imageRows.FirstOrDefault(r=>!r.Saved&&r!=imageActive);if(row==null){entryMessage.Text="Không còn dòng ảnh chờ khác.";return;}LoadImageDraft(row);}
  void LoadImageDraft(ImageEntry.Row row){
@@ -876,7 +876,7 @@ class MainForm:Form {
   FillImageDraft(row);
  }
  void FillImageDraft(ImageEntry.Row row){
-  imageActive=row;entryFilling=true;try{entryType.SelectedItem=row.Kind;entryCode.Text=row.Code;entryMaterial.Text=row.SourceName;entrySpec.Text=row.SourceSpec;entryUnit.Text=row.SourceUnit;entryQty.Text=row.Qty;entryProject.Text=row.Project;entryNote.Text=row.Note;entryBalance.Text="";}finally{entryFilling=false;}if(row.Code==""){var match=AutoMaterial(entryItems,row.SourceName,row.SourceSpec,row.SourceUnit);if(match!=null)SetEntryMaterial(match,true);}else{var match=entryItems.FirstOrDefault(x=>MceSafety.Code(x[0])==MceSafety.Code(row.Code));if(match!=null){entryFilling=true;try{if(entrySpec.Text=="")entrySpec.Text=match[2];if(entryUnit.Text=="")entryUnit.Text=match[5];if(entryMaterial.Text=="")entryMaterial.Text=EntryLabel(match);entryBalance.Text=match[10];}finally{entryFilling=false;}}}ValidateEntry();RefreshImageDrafts();
+  imageActive=row;entryFilling=true;try{entryType.SelectedItem=row.Kind;entryCode.Text=row.Code;entryMaterial.Text=row.SourceName;entrySpec.Text=row.SourceSpec;entryUnit.Text=row.SourceUnit;entryQty.Text=row.Qty;entryProject.Text=row.Project;entryNote.Text=row.Note;entryBalance.Text="";}finally{entryFilling=false;}if(row.Code!=""){var match=entryItems.FirstOrDefault(x=>MceSafety.Code(x[0])==MceSafety.Code(row.Code));if(match!=null){entryFilling=true;try{if(row.AutoMatched||entrySpec.Text=="")entrySpec.Text=match[2];if(row.AutoMatched||entryUnit.Text=="")entryUnit.Text=match[5];if(row.AutoMatched||entryMaterial.Text=="")entryMaterial.Text=EntryLabel(match);entryBalance.Text=match[10];}finally{entryFilling=false;}}}ValidateEntry();RefreshImageDrafts();
   entryMessage.Text="Dòng ảnh: "+row.Source+" | Chọn vật tư đúng mã rồi lưu.";entryMaterial.Focus();
  }
  void OpenImageEntry(){
@@ -889,7 +889,7 @@ class MainForm:Form {
    var incoming=imageStaging.Where(x=>!x.Saved).ToArray();if(incoming.Length==0)return;
    if(imageRows.Count(x=>!x.Saved)+incoming.Length>300){MessageBox.Show("Tối đa 300 dòng nháp trong trang Xuất nhập. Xử lý bớt trước.");return;}
    if(incoming.Any(p=>imageRows.Any(q=>q.Source==p.Source&&q.Kind==p.Kind&&q.Project==p.Project))&&MessageBox.Show("Có dòng giống dữ liệu đã chuyển trước đó. Chỉ tiếp tục nếu đây là chứng từ khác.","MCE",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
-   foreach(var row in incoming){if(row.Code==""){var match=AutoMaterial(stock,row.SourceName,row.SourceSpec,row.SourceUnit);if(match!=null)row.Code=match[0];}}imageRows.AddRange(incoming);try{PersistDrafts();}catch(Exception ex){foreach(var row in incoming)imageRows.Remove(row);MessageBox.Show("Chưa lưu được danh sách nháp: "+ex.Message);return;}imageStaging.Clear();
+   imageRows.AddRange(incoming);try{PersistDrafts();}catch(Exception ex){foreach(var row in incoming)imageRows.Remove(row);MessageBox.Show("Chưa lưu được danh sách nháp: "+ex.Message);return;}imageStaging.Clear();
    CloseEmbeddedPage();history=true;title.Text="Lịch sử nhập xuất";group.Enabled=false;workspaceFilter="all";historyKind="all";search.Clear();Render();
    if(imageActive==null&&entryMaterial.Text.Trim()=="")FillImageDraft(incoming[0]);
    entryMessage.Text="Đã chuyển "+incoming.Length+" dòng nháp. Bổ sung mã ở đây; chưa ghi kho.";RefreshImageDrafts();
@@ -1053,7 +1053,7 @@ class MultiAI : Form {
 sealed class ImageEntry:Form {
  public sealed class Row {
   public string Source="",Code="",Qty="",Kind="",Project="",Note="",SourceName="",SourceUnit="",SourceSpec="";
-  public bool Saved,Reconcile;
+  public bool Saved,Reconcile,AutoMatched;
  }
  public bool TransferAll;
  readonly List<Row> queue;
@@ -1073,6 +1073,31 @@ sealed class ImageEntry:Form {
  static string CodeKey(string raw){var m=CodeRx.Match((raw??"").Trim());if(!m.Success||m.Length!=(raw??"").Trim().Length)return MceSafety.Code(raw);return "MCE-"+m.Groups[1].Value.TrimStart('0');}
  static string[] Exact(List<string[]> materials,string code){var match=materials.Where(r=>r.Length>=12&&CodeKey(r[0])==CodeKey(code)).ToArray();return match.Length==1?match[0]:null;}
  static string NormalQty(string v){decimal q;string p=(v??"").Trim().Replace(',','.');return MceSafety.Qty(p,out q)&&q>0?q.ToString(CultureInfo.InvariantCulture):"";}
+ static string ImageKey(string text){
+  string s=MainForm.MatchText(text).Replace('–','-').Replace('—','-').Replace('×','x').Replace("²","2").Replace("³","3");
+  return System.Text.RegularExpressions.Regex.Replace(s,@"\s*([/,;|()-])\s*","$1");
+ }
+ static string UnitKey(string text){string s=ImageKey(text);return new[]{"m","met","meter","metre"}.Contains(s)?"met":s;}
+ static string[] MatchImage(IEnumerable<string[]> materials,string name,string spec,string unit){
+  string n=ImageKey(name),p=ImageKey(spec),u=UnitKey(unit);if(n=="")return null;
+  var all=materials.Where(x=>x!=null&&x.Length>=12&&ImageKey(x[1])!="").ToArray();
+  var exact=all.Where(x=>ImageKey(x[1])==n&&(p==""||ImageKey(x[2])==p)&&(u==""||UnitKey(x[5])==u)).ToArray();
+  if(exact.Length==0&&p!=""){
+   string full=ImageKey(name+" "+spec);
+   exact=all.Where(x=>(ImageKey(x[1]+" "+x[2])==full||ImageKey(x[1])==full&&ImageKey(x[2])=="")&&(u==""||UnitKey(x[5])==u)).ToArray();
+  }
+  if(exact.Length!=1||String.IsNullOrWhiteSpace(exact[0][0])||all.Count(x=>CodeKey(x[0])==CodeKey(exact[0][0]))!=1||new[]{"TRÙNG MÃ","CẦN ĐỐI SOÁT"}.Contains(exact[0][11]))return null;
+  return exact[0];
+ }
+ static string[] Tokens(string s){return System.Text.RegularExpressions.Regex.Matches(ImageKey(s),@"[\p{L}\p{Nd}]+").Cast<System.Text.RegularExpressions.Match>().Select(m=>m.Value).Distinct().ToArray();}
+ static int CandidateScore(Row row,string[] item){
+  string n=ImageKey(row.SourceName),p=ImageKey(row.SourceSpec),u=UnitKey(row.SourceUnit);string name=ImageKey(item[1]),spec=ImageKey(item[2]);var terms=Tokens(n+" "+p);var target=new HashSet<string>(Tokens(name+" "+spec));
+  int overlap=terms.Count(t=>target.Contains(t));if(overlap==0)return 0;
+  return overlap*10+(n==name?100:0)+(p!=""&&p==spec?60:0)+(u!=""&&u==UnitKey(item[5])?5:0);
+ }
+ static List<string[]> Suggestions(Row row,List<string[]> materials){
+  return materials.Where(x=>x!=null&&x.Length>=12&&!String.IsNullOrWhiteSpace(x[0])).Select(x=>new{Item=x,Score=CandidateScore(row,x)}).Where(x=>x.Score>0).OrderByDescending(x=>x.Score).ThenBy(x=>x.Item[1]).Take(100).Select(x=>x.Item).ToList();
+ }
  static List<Row> Parse(string source,List<string[]> materials,string type,string projectName){
   var rows=new List<Row>();
   foreach(string line in (source??"").Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries).Select(x=>x.Trim()).Where(x=>x!="").Take(150)){
@@ -1081,9 +1106,9 @@ sealed class ImageEntry:Form {
    var ai=line.Split('\t');
    if(ai.Length==7&&ai[0]=="AI"&&ai[6]=="END"){
     string name=ai[1].Trim(),spec=ai[2].Trim(),unit=ai[3].Trim();
-    var matches=materials.Where(x=>x.Length>=12&&name!=""&&unit!=""&&String.Equals(x[1].Trim(),name,StringComparison.CurrentCultureIgnoreCase)&&String.Equals(x[2].Trim(),spec,StringComparison.CurrentCultureIgnoreCase)&&String.Equals(x[5].Trim(),unit,StringComparison.CurrentCultureIgnoreCase)).ToArray();
+    var match=MatchImage(materials,name,spec,unit);
     r.Source=name+" | "+spec+" | "+unit+" | SL: "+ai[4].Trim();r.SourceName=name;r.SourceUnit=unit;r.SourceSpec=spec;
-    if(matches.Length==1&&ai[5].Trim()=="")r.Code=matches[0][0];
+    if(match!=null&&ai[5].Trim()==""){r.Code=match[0];r.AutoMatched=true;}
     r.Qty=NormalQty(ai[4]);r.Note=ai[5].Trim();
     if(System.Text.RegularExpressions.Regex.IsMatch(ai[4].Trim(),@"^\d{1,3}[.,]\d{3}$")){r.Qty="";r.Note=("SL ảnh "+ai[4].Trim()+" có thể là hàng nghìn hoặc thập phân; xác nhận lại. "+r.Note).Trim();}
     if(r.Code=="")r.Note=("Đối chiếu tên, thông số, ĐVT. "+r.Note).Trim();
@@ -1093,8 +1118,8 @@ sealed class ImageEntry:Form {
    if(codes.Count==1){var exact=Exact(materials,codes[0].Value);r.Code=exact==null?codes[0].Value:exact[0];}
    var parts=line.Split(new[]{';','|','\t'},StringSplitOptions.RemoveEmptyEntries).Select(x=>x.Trim()).ToArray();
    if(codes.Count==0&&parts.Length==2){
-    var exact=materials.Where(x=>x.Length>=12&&String.Equals(x[1].Trim(),parts[0],StringComparison.CurrentCultureIgnoreCase)).ToArray();
-    if(exact.Length==1)r.Code=exact[0][0];
+    r.SourceName=parts[0];var exact=MatchImage(materials,parts[0],"","");
+    if(exact!=null){r.Code=exact[0];r.AutoMatched=true;}
    }
    var qty=ExplicitQty.Matches(line);
    if(qty.Count==1)r.Qty=NormalQty(qty[0].Groups[1].Value);
@@ -1107,7 +1132,7 @@ sealed class ImageEntry:Form {
  }
  static string Problem(Row r,List<string[]> materials){
   if(r.Saved)return "ĐÃ LƯU";
-  if(String.IsNullOrWhiteSpace(r.Code))return "Chọn mã MCE";
+  if(String.IsNullOrWhiteSpace(r.Code))return "Chưa khớp mã";
   var m=Exact(materials,r.Code);if(m==null)return "Mã không có / trùng";
   if(new[]{"TRÙNG MÃ","CẦN ĐỐI SOÁT"}.Contains(m[11]))return "Cần đối soát";
   decimal q,b;if(!MceSafety.Qty(NormalQty(r.Qty),out q)||q<=0)return "Thiếu / sai số lượng";
@@ -1121,7 +1146,8 @@ sealed class ImageEntry:Form {
   var r=Parse("MCE-7 SL: 2\nBulong; 1\nMCE-0007 model 6205 20\nMCE-0007 | 1,5\nMCE-0007 MCE-0008 SL: 2",m,"XUẤT","Xưởng");
   var ai=Parse("AI\tVòng bi\t6205\tCái\t2\t\tEND\nAI\tVòng bi\t6205\tHộp\t2\t\tEND\nAI\tVòng bi\t6205\tCái\t\tKhông rõ SL\tEND",m,"NHẬP","Xưởng");
   var ambiguous=Parse("AI\tCáp\t0.75\tMét\t1.000\t\tEND",m,"NHẬP","Xưởng");
-  return ambiguous.Count==1&&ambiguous[0].Qty==""&&ambiguous[0].SourceUnit=="Mét"&&ai.Count==3&&ai[0].Code=="MCE-0007"&&ai[0].Qty=="2"&&ai[1].Code==""&&ai[2].Code==""&&ai[2].Qty==""&&r.Count==5&&r[0].Code=="MCE-0007"&&r[0].Qty=="2"&&r[1].Code=="MCE-0008"&&r[1].Qty=="1"&&r[2].Qty==""&&r[3].Qty=="1.5"&&r[4].Code==""&&Problem(r[0],m)=="CHỜ XÁC NHẬN"&&Problem(new Row{Code="MCE-0008",Qty="3",Kind="XUẤT",Project="Xưởng"},m)=="Không đủ tồn kho";
+  var variant=Parse("AI\tVONG BI\t6205\tCai\t2\t\tEND",m,"NHẬP","Xưởng");var many=new List<string[]>(m);many.Add(new[]{"MCE-0009","Vòng bi","6206","","","Cái","","","","","3","ĐỦ HÀNG"});var split=Parse("AI\tVòng bi\t\tCái\t2\t\tEND",many,"NHẬP","Xưởng");var wrong=Parse("AI\tVòng bi\t6207\tCái\t2\t\tEND",many,"NHẬP","Xưởng");var dup=new List<string[]>(m);dup.Add((string[])m[0].Clone());
+  return variant.Count==1&&variant[0].AutoMatched&&variant[0].Code=="MCE-0007"&&split[0].Code==""&&wrong[0].Code==""&&Suggestions(wrong[0],many).Count>0&&MatchImage(dup,"Vòng bi","6205","Cái")==null&&ambiguous.Count==1&&ambiguous[0].Qty==""&&ambiguous[0].SourceUnit=="Mét"&&ai.Count==3&&ai[0].Code=="MCE-0007"&&ai[0].Qty=="2"&&ai[1].Code==""&&ai[2].Code==""&&ai[2].Qty==""&&r.Count==5&&r[0].Code=="MCE-0007"&&r[0].Qty=="2"&&r[1].Code=="MCE-0008"&&r[1].Qty=="1"&&r[2].Qty==""&&r[3].Qty=="1.5"&&r[4].Code==""&&Problem(r[0],m)=="CHỜ XÁC NHẬN"&&Problem(new Row{Code="MCE-0008",Qty="3",Kind="XUẤT",Project="Xưởng"},m)=="Không đủ tồn kho";
  }
  public static void CapturePreview(string output){
   var m=new List<string[]>{new[]{"MCE-TEST-01","Vòng bi mẫu","6205","","","Cái","","","","","10","ĐỦ HÀNG"}};
@@ -1192,7 +1218,7 @@ try{
   controls.Controls.Add(Btn("Đọc bằng Gemini",()=>ScanAi()));controls.Controls.Add(Btn("Xoay trái",()=>Rotate(RotateFlipType.Rotate270FlipNone)));controls.Controls.Add(Btn("Xoay phải",()=>Rotate(RotateFlipType.Rotate90FlipNone)));
   kind.DropDownStyle=ComboBoxStyle.DropDownList;kind.Items.AddRange(new object[]{"NHẬP","XUẤT"});kind.SelectedItem=type=="NHẬP"?"NHẬP":"XUẤT";kind.Width=100;controls.Controls.Add(kind);
   controls.Controls.Add(new Label{Text="Dự án / bộ phận:",AutoSize=true,Padding=new Padding(4,8,0,0)});project.Text=projectName;project.Width=160;controls.Controls.Add(project);
-  parse.Text="Tách dòng vào danh sách";parse.AutoSize=true;parse.Height=32;parse.Click+=(a,e)=>{if(loading)return;Capture();string signature=extracted.Text.Trim();if(signature!=""&&signature==lastParsed){notice.Text="Nội dung ảnh này đã tách; không thêm trùng.";return;}var parsed=Parse(extracted.Text,stock,kind.Text,project.Text.Trim());if(parsed.Count==0){notice.Text="Chưa có văn bản.";return;}if(parsed.Any(p=>queue.Any(q=>q.Source==p.Source&&q.Code==p.Code&&q.Qty==p.Qty&&q.Kind==p.Kind&&q.Project==p.Project))&&MessageBox.Show("Có dòng ảnh giống dòng đã thêm hoặc đã lưu. Chỉ thêm lại nếu là giao dịch khác. Tiếp tục?","MCE",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;if(queue.Count+parsed.Count>300){MessageBox.Show("Tối đa 300 dòng chờ; xử lý hoặc xóa bớt.");return;}queue.AddRange(parsed);lastParsed=signature;Redraw();notice.Text="Đã thêm "+parsed.Count+" dòng nháp. Có thể chuyển tất cả sang Xuất nhập, không cần mã MCE." ;};controls.Controls.Add(parse);
+  parse.Text="Tách dòng / dò mã";parse.AutoSize=true;parse.Height=32;parse.Click+=(a,e)=>AddExtracted();controls.Controls.Add(parse);
   root.Controls.Add(controls,0,0);
   var split=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Vertical,Width=1100,SplitterDistance=540};
   preview.Dock=DockStyle.Fill;preview.SizeMode=PictureBoxSizeMode.Zoom;preview.BackColor=Color.FromArgb(232,238,245);split.Panel1.Controls.Add(preview);
@@ -1204,7 +1230,7 @@ try{
   table.CellEndEdit+=(a,e)=>{if(e.RowIndex>=0&&e.RowIndex<queue.Count){Capture();UpdateRow(e.RowIndex);}};
   root.Controls.Add(table,0,2);
   var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true};
-  actions.Controls.Add(Btn("Chọn mã (không bắt buộc)",()=>PickCode()));
+  actions.Controls.Add(Btn("Gợi ý mã gần đúng",()=>PickCode()));
   actions.Controls.Add(Btn("Xóa dòng chọn",()=>{if(loading)return;Capture();int i=Index();if(i>=0&&!queue[i].Saved){queue.RemoveAt(i);Redraw();}}));
   actions.Controls.Add(Btn("Chuyển tất cả sang Xuất nhập",()=>AcceptAll()));
   actions.Controls.Add(Btn("Đóng",()=>{if(!loading)Close();}));
@@ -1212,6 +1238,13 @@ try{
   KeyPreview=true;KeyDown+=(a,e)=>{if(e.Control&&e.KeyCode==Keys.V&&Clipboard.ContainsImage()){PasteImage();e.SuppressKeyPress=true;}};
   FormClosing+=(a,e)=>{if(loading){e.Cancel=true;return;}Capture();};
   Redraw();
+ }
+ void AddExtracted(){
+  if(loading)return;Capture();string signature=extracted.Text.Trim();if(signature!=""&&signature==lastParsed){notice.Text="Nội dung ảnh này đã tách và dò mã; không thêm trùng.";return;}
+  var parsed=Parse(extracted.Text,stock,kind.Text,project.Text.Trim());if(parsed.Count==0){notice.Text="Chưa có văn bản.";return;}
+  if(parsed.Any(p=>queue.Any(q=>q.Source==p.Source&&q.Qty==p.Qty&&q.Kind==p.Kind&&q.Project==p.Project))&&MessageBox.Show("Có dòng ảnh giống dòng đã thêm hoặc đã lưu. Chỉ thêm lại nếu là giao dịch khác. Tiếp tục?","MCE",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+  if(queue.Count+parsed.Count>300){MessageBox.Show("Tối đa 300 dòng chờ; xử lý hoặc xóa bớt.");return;}
+  queue.AddRange(parsed);lastParsed=signature;Redraw();int matched=parsed.Count(x=>x.Code!="");notice.Text="Đã đọc "+parsed.Count+" dòng | Khớp mã "+matched+" | Chờ chọn "+(parsed.Count-matched)+".";
  }
  void Choose(){if(loading)return;using(var d=new OpenFileDialog{Filter="Ảnh|*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff",CheckFileExists=true}){if(d.ShowDialog(this)!=DialogResult.OK)return;try{if(new FileInfo(d.FileName).Length>30*1024*1024)throw new Exception("Ảnh quá 30 MB.");using(var img=Image.FromFile(d.FileName))SetImage(Normalize(img));}catch(Exception e){MessageBox.Show(e.Message);}}}
  void PasteImage(){if(loading)return;try{if(!Clipboard.ContainsImage()){notice.Text="Clipboard không có ảnh.";return;}using(var img=Clipboard.GetImage())SetImage(Normalize(img));}catch(Exception e){MessageBox.Show(e.Message);}}
@@ -1243,10 +1276,11 @@ try{
   if(key==""||model==""){MessageBox.Show("Vào Trợ lý AI > Cài đặt AI, nhập Gemini API Key và model hỗ trợ ảnh.");return;}
   if(MessageBox.Show("Ảnh này sẽ được gửi tới dịch vụ Gemini của Google, có thể chứa dữ liệu doanh nghiệp. Chỉ tiếp tục nếu được phép chia sẻ và chấp nhận hạn mức/chi phí API. Không tự ghi kho.","MCE | Gemini",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
   loading=true;scan.Enabled=false;parse.Enabled=false;notice.Text="Đang đọc bảng bằng Gemini...";extracted.Clear();
-  try{using(var b=new Bitmap(preview.Image)){extracted.Text=await Task.Run(()=>GeminiExtract(b,key,model));}notice.Text="Gemini đã đọc. Đối chiếu ảnh, sau đó bấm Tách dòng vào danh sách.";}
+  bool ok=false;try{using(var b=new Bitmap(preview.Image)){extracted.Text=await Task.Run(()=>GeminiExtract(b,key,model));}ok=true;}
   catch(WebException e){var response=e.Response as HttpWebResponse;notice.Text="Gemini lỗi API"+(response==null?"":" HTTP "+(int)response.StatusCode)+". Kiểm tra key, model, hạn mức hoặc dùng OCR.";if(response!=null)response.Dispose();}
   catch(Exception){notice.Text="Gemini chưa trả dữ liệu hợp lệ. Kiểm tra ảnh hoặc thử lại; không ghi kho.";}
   finally{loading=false;scan.Enabled=true;parse.Enabled=true;}
+  if(ok)AddExtracted();
  }
  async Task Scan(){
   if(loading||preview.Image==null){notice.Text="Chọn ảnh trước.";return;}
@@ -1257,13 +1291,13 @@ try{
  }
  int Index(){return table.CurrentRow==null?-1:table.CurrentRow.Index;}
  string Cell(int i,int j){return Convert.ToString(table.Rows[i].Cells[j].Value)??"";}
- void Capture(){if(table.IsCurrentCellInEditMode)table.EndEdit();for(int i=0;i<table.Rows.Count&&i<queue.Count;i++){var r=queue[i];if(r.Saved)continue;r.Code=Cell(i,1).Trim();r.Qty=Cell(i,3).Trim();r.Kind=Cell(i,4).Trim().ToUpperInvariant();r.Project=Cell(i,5).Trim();r.Note=Cell(i,6).Trim();}}
- void UpdateRow(int i){var r=queue[i];var m=Exact(stock,r.Code);table.Rows[i].Cells[2].Value=m==null?"":m[1]+" | "+m[2]+" | "+m[5];string issue=Problem(r,stock);table.Rows[i].Cells[7].Value=issue;table.Rows[i].DefaultCellStyle.BackColor=r.Saved?Color.Honeydew:issue=="CHỜ XÁC NHẬN"?Color.LightCyan:Color.MistyRose;}
+ void Capture(){if(table.IsCurrentCellInEditMode)table.EndEdit();for(int i=0;i<table.Rows.Count&&i<queue.Count;i++){var r=queue[i];if(r.Saved)continue;string next=Cell(i,1).Trim();if(next!=r.Code)r.AutoMatched=false;r.Code=next;r.Qty=Cell(i,3).Trim();r.Kind=Cell(i,4).Trim().ToUpperInvariant();r.Project=Cell(i,5).Trim();r.Note=Cell(i,6).Trim();}}
+ void UpdateRow(int i){var r=queue[i];var m=Exact(stock,r.Code);table.Rows[i].Cells[2].Value=m==null?"":m[1]+" | "+m[2]+" | "+m[5];string issue=Problem(r,stock);table.Rows[i].Cells[7].Value=r.AutoMatched?"TỰ KHỚP | "+issue:issue;table.Rows[i].DefaultCellStyle.BackColor=r.Saved?Color.Honeydew:issue=="CHỜ XÁC NHẬN"?Color.LightCyan:Color.MistyRose;}
  void Redraw(){table.Rows.Clear();foreach(var r in queue){int i=table.Rows.Add(r.Source,r.Code,"",r.Qty,r.Kind,r.Project,r.Note,"");table.Rows[i].ReadOnly=r.Saved;UpdateRow(i);}}
  void PickCode(){if(loading)return;Capture();int i=Index();if(i<0||queue[i].Saved)return;using(var f=new Form{Text="Chọn vật tư đúng mã và thông số",Size=new Size(710,500),StartPosition=FormStartPosition.CenterParent}){
-  var search=new TextBox{Dock=DockStyle.Top,Text=""};var list=new ListBox{Dock=DockStyle.Fill};var candidates=new List<string[]>();
-  Action update=()=>{string q=search.Text.Trim();candidates=stock.Where(r=>r.Length>=12&&(q==""||String.Join(" ",r.Take(7)).IndexOf(q,StringComparison.CurrentCultureIgnoreCase)>=0)).Take(300).ToList();list.Items.Clear();list.Items.AddRange(candidates.Select(r=>r[0]+" | "+r[1]+" | "+r[2]+" | "+r[5]).Cast<object>().ToArray());};
-  search.TextChanged+=(a,e)=>update();var ok=new Button{Text="Chọn",Dock=DockStyle.Bottom,DialogResult=DialogResult.OK};f.Controls.Add(list);f.Controls.Add(search);f.Controls.Add(ok);update();if(f.ShowDialog(this)==DialogResult.OK&&list.SelectedIndex>=0){queue[i].Code=candidates[list.SelectedIndex][0];table.Rows[i].Cells[1].Value=queue[i].Code;UpdateRow(i);}
+  var search=new TextBox{Dock=DockStyle.Top,Text=""};var list=new ListBox{Dock=DockStyle.Fill};var candidates=new List<string[]>();var row=queue[i];
+  Action update=()=>{string q=search.Text.Trim();var tokens=Tokens(q);candidates=q==""?Suggestions(row,stock):stock.Where(r=>r.Length>=12&&tokens.All(t=>ImageKey(String.Join(" ",r.Take(7))).Contains(t))).Take(300).ToList();if(q==""&&candidates.Count==0)candidates=stock.Where(r=>r.Length>=12).Take(300).ToList();list.Items.Clear();list.Items.AddRange(candidates.Select(r=>r[0]+" | "+r[1]+" | "+r[2]+" | "+r[5]).Cast<object>().ToArray());};
+  search.TextChanged+=(a,e)=>update();var ok=new Button{Text="Chọn",Dock=DockStyle.Bottom,DialogResult=DialogResult.OK};f.Controls.Add(list);f.Controls.Add(search);f.Controls.Add(ok);update();if(f.ShowDialog(this)==DialogResult.OK&&list.SelectedIndex>=0){queue[i].Code=candidates[list.SelectedIndex][0];queue[i].AutoMatched=false;table.Rows[i].Cells[1].Value=queue[i].Code;UpdateRow(i);}
  }}
  void AcceptAll(){if(loading)return;Capture();if(!queue.Any(r=>!r.Saved)){notice.Text="Chưa có dòng nháp; đọc và tách dữ liệu trước.";return;}TransferAll=true;DialogResult=DialogResult.OK;Close();}
  protected override void Dispose(bool disposing){if(disposing&&preview.Image!=null){var b=preview.Image;preview.Image=null;b.Dispose();}base.Dispose(disposing);}
