@@ -1,5 +1,5 @@
 {
-  "version": "5.8.6",
+  "version": "5.8.7",
   "source_mode": "files",
-  "notes": "Gemini image rows auto-split and match unique existing catalog codes; ranked similar suggestions; preserves ambiguity review and persistent drafts. Windows candidate validation passed."
+  "notes": "Larger lookup search font and centered field; taller auto-wrapping material rows and centered stock/status; Windows validation passed at two window sizes."
 }
