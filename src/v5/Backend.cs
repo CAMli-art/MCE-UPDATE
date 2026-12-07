@@ -21,10 +21,16 @@ class Backend {
  public async Task<object> Call(string token,string action,Dictionary<string,object> data){
   string u=Url;if(!Valid(u))throw new Exception("Chưa cấu hình dịch vụ.");
   if(action=="whoami"||action=="listUsers")return await Send(u,token,action,data,Guid.NewGuid().ToString("D"));
-  if(!new[]{"transaction","addMaterial","editTransaction","setUser"}.Contains(action))throw new Exception("Thao tác chưa được hỗ trợ trên máy chủ.");
+  if(!new[]{"transaction","addMaterial","editTransaction","setUser","transfer","locationBalances","photoGet"}.Contains(action))throw new Exception("Thao tác chưa được hỗ trợ trên máy chủ.");
   // Server must still authorize and validate every mutation; this preflight is only a client safeguard.
   var actor=App.Obj(await Send(u,token,"whoami",null,Guid.NewGuid().ToString("D")));
   string role=MceSafety.Role(actor);
+  if(action=="locationBalances"||action=="photoGet"){
+   if(App.Str(App.Get(actor,"alias"))==""||!MceSafety.Capability(actor,action=="photoGet"?"photo_read_v58":"ledger_v58"))throw new Exception("Máy chủ chưa bật chức năng này.");
+   return await Send(u,token,action,data,Guid.NewGuid().ToString("D"));
+  }
+  if(action=="transfer"&&!MceSafety.Capability(actor,"ledger_v58"))throw new Exception("Chưa xác minh chuyển kho trên máy chủ.");
+  if((action=="transaction"||action=="editTransaction")&&MceSafety.Capability(actor,"ledger_v58"))throw new Exception("Nghiệp vụ nhập xuất cũ bị khóa khi sử dụng sổ vị trí mới. Chỉ mở lại sau khi hoàn tất tích hợp.");
   if((role!="admin"&&role!="kho")||(action=="setUser"&&role!="admin"))throw new Exception("Quyền ghi hiện tại không hợp lệ. Đồng bộ lại.");
   string id=MceSafety.BeginPending(action);
   try{
@@ -49,6 +55,7 @@ static class MceSafety {
   // Do not log exception messages, payloads, URLs, emails, credentials or access tokens.
   try{lock(Gate){Directory.CreateDirectory(App.Home);string p=Path.Combine(App.Home,"diagnostics.log");if(File.Exists(p)&&new FileInfo(p).Length>1024*1024){File.Copy(p,p+".1",true);File.Delete(p);}File.AppendAllText(p,DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture)+" | "+evt+(e==null?"":" | "+e.GetType().Name)+Environment.NewLine,Encoding.UTF8);}}catch{}
  }
+ public static bool Capability(Dictionary<string,object> actor,string key){return Object.Equals(App.Get(App.Obj(App.Get(actor,"capabilities")),key),true);}
  public static string Role(Dictionary<string,object> actor){
   string r=App.Str(App.Get(actor,"role")).Trim().ToLowerInvariant();
   string alias=App.Str(App.Get(actor,"alias")).Trim();
