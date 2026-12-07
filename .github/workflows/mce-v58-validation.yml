@@ -45,6 +45,22 @@ jobs:
             if (Test-Path "$preview.error.txt") { Get-Content "$preview.error.txt" }
             throw 'UI preview failed'
           }
+      - name: Validate compact entry layout and image review window
+        if: github.ref == 'refs/heads/upgrade/v5.8.1-image-entry'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path rc-out/MCE.Client.exe).Path
+          foreach ($name in @('compact-ui-preview.png','image-entry-preview.png')) {
+            $file = Join-Path (Get-Location).Path ("rc-out/" + $name)
+            $mode = if ($name -like 'compact*') {'--ui-preview'} else {'--image-preview'}
+            $p = Start-Process -FilePath $exe -ArgumentList ($mode + ' "' + $file + '"') -PassThru
+            if (!$p.WaitForExit(30000)) { $p.Kill(); throw "Preview timeout: $name" }
+            if ($p.ExitCode -ne 0 -or !(Test-Path $file)) {
+              if (Test-Path "$file.error.txt") { Get-Content "$file.error.txt" }
+              throw "Preview failed: $name"
+            }
+          }
       - name: Compile launcher and installer; test embedded resources
         shell: pwsh
         run: |
