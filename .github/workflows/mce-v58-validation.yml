@@ -1,7 +1,7 @@
 name: MCE V5.8 candidate validation (never publishes)
 on:
   push:
-    branches: ['upgrade/v5.8.0-rc1']
+    branches: ['upgrade/v5.8.0-rc1', 'upgrade/v5.8.1-image-entry']
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,13 +32,34 @@ jobs:
           $p = Start-Process -FilePath $output -ArgumentList '--self-test' -PassThru
           if (!$p.WaitForExit(30000)) { $p.Kill(); throw 'Self-test timeout' }
           if ($p.ExitCode -ne 0) { throw 'Self-test failed' }
-          '{"version":"5.8.0","sync_seconds":300}' | Set-Content rc-out/channel.json -Encoding utf8NoBOM
+          '{"version":"5.8.1","sync_seconds":300}' | Set-Content rc-out/channel.json -Encoding utf8NoBOM
+          if ($env:GITHUB_REF -eq 'refs/heads/upgrade/v5.8.1-image-entry') {
+            $ocr = Start-Process -FilePath $output -ArgumentList '--ocr-smoke' -PassThru
+            if (!$ocr.WaitForExit(60000)) { $ocr.Kill(); throw 'OCR runtime test timeout' }
+            if ($ocr.ExitCode -ne 0) { throw 'Local OCR runtime test failed; release remains blocked' }
+          }
           $preview = Join-Path (Get-Location).Path 'rc-out\ui-preview.png'
           $ui = Start-Process -FilePath $output -ArgumentList ('--ui-preview "' + $preview + '"') -PassThru
           if (!$ui.WaitForExit(30000)) { $ui.Kill(); throw 'UI preview timeout' }
           if ($ui.ExitCode -ne 0 -or !(Test-Path $preview)) {
             if (Test-Path "$preview.error.txt") { Get-Content "$preview.error.txt" }
             throw 'UI preview failed'
+          }
+      - name: Validate compact entry layout and image review window
+        if: github.ref == 'refs/heads/upgrade/v5.8.1-image-entry'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path rc-out/MCE.Client.exe).Path
+          foreach ($name in @('compact-ui-preview.png','image-entry-preview.png')) {
+            $file = Join-Path (Get-Location).Path ("rc-out/" + $name)
+            $mode = if ($name -like 'compact*') {'--ui-preview'} else {'--image-preview'}
+            $p = Start-Process -FilePath $exe -ArgumentList ($mode + ' "' + $file + '"') -PassThru
+            if (!$p.WaitForExit(30000)) { $p.Kill(); throw "Preview timeout: $name" }
+            if ($p.ExitCode -ne 0 -or !(Test-Path $file)) {
+              if (Test-Path "$file.error.txt") { Get-Content "$file.error.txt" }
+              throw "Preview failed: $name"
+            }
           }
       - name: Compile launcher and installer; test embedded resources
         shell: pwsh
@@ -56,5 +77,5 @@ jobs:
           if ($p.ExitCode -ne 0) { throw 'Installer test failed' }
       - uses: actions/upload-artifact@v4
         with:
-          name: mce-v580-candidate-not-for-production
+          name: mce-v5-candidate-not-for-production
           path: rc-out/
