@@ -1,9 +1,9 @@
 {
   "notes": "Windows compilation and basic self-test passed; automatic update",
-  "commit": "eae1dddc8e10bdfed66da561841faea829e8ccc4",
-  "version": "5.8.1",
+  "commit": "9d350ed3ffb31134fbbb1b9b625063189b22648d",
+  "version": "5.8.2",
   "files": {
-    "channel.json": "b66602bb7c2d5b352af96796bf8024a6a15de3fe8b553fad4d99d8ee119c11a0",
-    "MCE.Client.exe": "c174f3e9d509c5795aba5e9057c772022b89d78093412e462360139a0d8579ca"
+    "channel.json": "8a31471197bd224a00feb433d6aef146235fc7b5edeb6a03eabbe5e7f9166364",
+    "MCE.Client.exe": "660696e668cbeb13842e0027599ded5d18bedd6fa9c166a9e8be59d2d03069f7"
   }
 }
