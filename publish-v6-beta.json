@@ -1,4 +1,5 @@
 {
-  "version": "6.0.3",
-  "notes": "Mixed project voucher printing; restore same-warehouse cached photos and online retry; thumbnail table; redesigned image intake and material creation; inline Gemini command; MCE icon."
+  "version": "6.0.4",
+  "display_version": "V12.2026",
+  "notes": "December 2026 release name; same V6 updater compatibility, mixed-project printing, photo restoration, updated forms, inline Gemini and MCE icon."
 }
