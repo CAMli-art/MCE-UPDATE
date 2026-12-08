@@ -1,5 +1,5 @@
 {
-  "version": "5.8.7",
+  "version": "5.8.8",
   "source_mode": "files",
-  "notes": "Larger lookup search font and centered field; taller auto-wrapping material rows and centered stock/status; Windows validation passed at two window sizes."
+  "notes": "Selective voucher printing: date, transaction type, project and material filters, row checkboxes, print preview, printer/PDF, selected CSV, existing CSV retained."
 }
