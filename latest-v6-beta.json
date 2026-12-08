@@ -1,10 +1,10 @@
 {
-  "commit": "9c72e2c98c4eeb8b22f4388ad476aa6d2881abee",
-  "updater_sha256": "ae84a1b6eb301ce76faf5ec6c3af9b5358d7d090808c423213c34dc8879ea8e8",
+  "version": "6.0.2",
   "files": {
-    "channel.json": "519a147e12c7a3a4fafed88621482c60a41c31df24927af3dca967c8a63847a8",
-    "MCE.Client.exe": "b564b352d5054c6e798111ba14eb0419545d8cc2f6ca6d63e8e7066d46acb602"
+    "channel.json": "8766c4416dd56d685ffba2345d5e6ab4b4432942ae35f196ad558466c94929ec",
+    "MCE.Client.exe": "3926f7b44181bc86a9f9419ddd25681ee1cd6b92374ac67a0e822389b919b40d"
   },
+  "updater_sha256": "040a2e92708c8eb7521cc8095c4a050cdf1dbd0cbb947ab5d8c5e4270d76ac4a",
   "notes": "Isolated beta; compilation and basic Windows checks passed",
-  "version": "6.0.1"
+  "commit": "80bcfeae4876acc3e2cb07550dfdd7b85256614e"
 }
