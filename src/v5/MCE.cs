@@ -20,7 +20,7 @@ static class App {
 #endif
  public static string VersionLabel {get{
 #if MCE_WPF
- try{var v=App.Str(App.Get(App.Obj(Json.DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json"),Encoding.UTF8))),"version"));Version parsed;if(Version.TryParse(v,out parsed)&&parsed.Major==6)return parsed>=new Version(6,0,5)?"V12.2026.1":parsed>=new Version(6,0,4)?"V12.2026":"V"+v+" BETA";}catch{}return "V12.2026";
+ try{var v=App.Str(App.Get(App.Obj(Json.DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json"),Encoding.UTF8))),"version"));Version parsed;if(Version.TryParse(v,out parsed)&&parsed.Major==6)return parsed>=new Version(6,0,4)?"V12.2026":"V"+v+" BETA";}catch{}return "V12.2026";
 #else
  try{var v=App.Str(App.Get(App.Obj(Json.DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json"),Encoding.UTF8))),"version"));Version parsed;if(Version.TryParse(v,out parsed)&&parsed>=new Version(5,7,5)&&parsed.Major==5)return "V"+v;}catch{}return "V5.8.1";
 #endif
