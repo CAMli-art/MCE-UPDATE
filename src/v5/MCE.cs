@@ -20,7 +20,7 @@ static class App {
 #endif
  public static string VersionLabel {get{
 #if MCE_WPF
- return "V6.0 BETA 2";
+ try{var v=App.Str(App.Get(App.Obj(Json.DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json"),Encoding.UTF8))),"version"));Version parsed;if(Version.TryParse(v,out parsed)&&parsed.Major==6)return "V"+v+" BETA";}catch{}return "V6.0 BETA";
 #else
  try{var v=App.Str(App.Get(App.Obj(Json.DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json"),Encoding.UTF8))),"version"));Version parsed;if(Version.TryParse(v,out parsed)&&parsed>=new Version(5,7,5)&&parsed.Major==5)return "V"+v;}catch{}return "V5.8.1";
 #endif
@@ -544,9 +544,29 @@ class MainForm:Form {
 #endif
  Shown+=(s,e)=>{if(IsDemo){stock.Add(new[]{"DEMO-0001","Vật tư mẫu","Demo","NHÓM MẪU","","Cái","","10","0","0","10","ĐỦ HÀNG"});RefreshGroups();Render();status.Text="DEMO - không sử dụng dữ liệu kho thật.";}else{timer.Start();Sync(true);updateTimer.Interval=300000;updateTimer.Tick+=(a,b)=>CheckNewVersion();updateTimer.Start();CheckNewVersion();}};FormClosing+=(s,e)=>{if(busy){e.Cancel=true;MessageBox.Show("Đang xử lý dữ liệu, vui lòng đợi thao tác hoàn tất.");}else{if(!IsDemo&&(imageStaging.Any(r=>!r.Saved)||imageActive!=null||entryMaterial!=null&&entryMaterial.Text.Trim()!="")&&MessageBox.Show("Đóng MCE sẽ mất chỉnh sửa chưa lưu. Các phiếu nháp đã lưu vẫn được giữ. Tiếp tục?","MCE",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){e.Cancel=true;return;}timer.Stop();updateTimer.Stop();}};}
 
+
+#if MCE_WPF
+ async Task CheckBetaUpdate(bool manual){
+  if(checkingUpdate||busy||inlinePrompt||grid.IsCurrentCellInEditMode||imageStaging.Any(r=>!r.Saved)||imageActive!=null||entryMaterial!=null&&entryMaterial.Text.Trim()!=""){if(manual)MessageBox.Show("Hoàn tất đồng bộ hoặc lưu nháp trước khi cập nhật.");return;}
+  checkingUpdate=true;
+  try{
+   string dir=AppDomain.CurrentDomain.BaseDirectory,launcher=Path.Combine(dir,"MCE.BetaUpdater.exe");
+   if(!File.Exists(launcher)){if(manual)MessageBox.Show("Thiếu bộ cập nhật V6 Beta. Kích hoạt cập nhật một lần trước.");return;}
+   var local=new Version(App.Str(App.Get(App.Obj(App.Json.DeserializeObject(File.ReadAllText(Path.Combine(dir,"channel.json"),Encoding.UTF8))),"version")));
+   var remote=await Task.Run(()=>{using(var wc=new TimedClient()){wc.Encoding=Encoding.UTF8;return App.Obj(App.Json.DeserializeObject(wc.DownloadString("https://raw.githubusercontent.com/CAMli-art/MCE-UPDATE/upgrade/v6.0-wpf-beta/latest-v6-beta.json?check="+Guid.NewGuid().ToString("N"))));}});
+   Version v;if(!Version.TryParse(App.Str(App.Get(remote,"version")),out v)||v.Major!=6)throw new Exception("Kênh phiên bản không hợp lệ.");
+   if(v<=local){if(manual)MessageBox.Show("Đang sử dụng phiên bản mới nhất: "+local);return;}
+   if(File.Exists(Path.Combine(dir,"rollback-block.txt"))&&File.ReadAllText(Path.Combine(dir,"rollback-block.txt")).Trim()==v.ToString()){if(manual)MessageBox.Show("Phiên bản này đã bị khôi phục, chờ bản mới hơn.");return;}
+   if(IsDisposed||busy||inlinePrompt||grid.IsCurrentCellInEditMode||imageStaging.Any(r=>!r.Saved)||imageActive!=null||entryMaterial!=null&&entryMaterial.Text.Trim()!="")return;
+   if(!manual&&Form.ActiveForm!=this)return;
+   if(MessageBox.Show(this,"Có MCE V"+v+" BETA. Cập nhật và mở lại ngay?","MCE Update",MessageBoxButtons.YesNo)==DialogResult.Yes){Process.Start(new ProcessStartInfo(launcher,"--wait "+Process.GetCurrentProcess().Id){WorkingDirectory=dir,UseShellExecute=true});Close();}
+  }catch(Exception ex){MceSafety.Log("v6-update-check",ex);if(manual)MessageBox.Show("Không kiểm tra được bản mới: "+ex.Message);}finally{checkingUpdate=false;}
+ }
+#endif
+
  async void CheckNewVersion(){
 #if MCE_WPF
- return;
+ await CheckBetaUpdate(false);return;
 #endif
 
  if(checkingUpdate||busy||inlinePrompt||grid.IsCurrentCellInEditMode||Form.ActiveForm!=this||IsDisposed||imageStaging.Any(r=>!r.Saved)||imageActive!=null||entryMaterial!=null&&entryMaterial.Text.Trim()!="")return;
@@ -561,7 +581,7 @@ class MainForm:Form {
  void Nav(string p){if(inlinePrompt)return;
 #if MCE_WPF
  if(wpfHome!=null&&!wpfLegacy&&wpfHome.SetPage(p))return;
- if(p=="Cập nhật phiên bản"){MessageBox.Show("V6.0 BETA cài riêng, không cập nhật qua kênh V5.");return;}
+ if(p=="Cập nhật phiên bản"){CheckBetaUpdate(true);return;}
 #endif
 if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){DashboardReport();return;}if(p=="Danh mục máy móc"){MachinesReport();return;}if(p=="Nhập từ ảnh"){OpenImageEntry();return;}if(p=="Chuyển vị trí"){TransferLocation();return;}if(p=="Tồn theo vị trí"){LocationReport();return;}if(p=="Quét mã"){ScanCode();return;}if(p=="Kiểm kê / đối soát"){StockAudit();return;}if(p=="BOQ / mua hàng"){BoqReport();return;}if(IsAdminMenu(p)&&!VerifiedAdmin()){MessageBox.Show("Chỉ quản trị viên đã xác thực được sử dụng chức năng này.");return;}if(IsDemo&&p!="Danh mục và tồn kho"&&p!="Danh mục vật tư"&&p!="Lịch sử nhập xuất"&&p!="Xuất CSV"&&p!="Cập nhật phiên bản"&&p!="Đăng xuất"){MessageBox.Show("Chế độ DEMO. Hãy đăng xuất và chọn Đăng nhập Google để dùng kho thật.");return;}if(p=="Danh mục và tồn kho"||p=="Danh mục vật tư"||p=="Lịch sử nhập xuất"){CloseEmbeddedPage();history=p.StartsWith("Lịch");title.Text=p=="Danh mục và tồn kho"?"Tra cứu vật tư":p;workspaceFilter="all";group.Enabled=!history;Render();}else if(p=="Nhập kho")DoTransaction("NHẬP");else if(p=="Xuất kho")DoTransaction("XUẤT");else if(p=="Thêm vật tư")AddMaterial();else if(p=="Sửa giao dịch")EditTransaction();else if(p=="Quản lý tài khoản")ManageUsers();else if(p=="Cấu hình dịch vụ")ConfigureBackend();else if(p=="Đồng bộ Google")SyncNow();else if(p=="Cấu hình Google"){if(busy)return;using(var dlg=new OpenFileDialog{Filter="OAuth Desktop JSON|*.json"}){if(dlg.ShowDialog()!=DialogResult.OK)return;try{var c=App.Obj(App.Get(App.Obj(App.Json.DeserializeObject(App.Read(dlg.FileName))),"installed"));if(App.Str(App.Get(c,"client_id"))=="")throw new Exception("Không phải OAuth Desktop JSON");App.Save(Path.Combine(App.Home,"credentials.json"),App.Read(dlg.FileName));google.Reset();Sync(true);}catch(Exception ex){MessageBox.Show(ex.Message);}}}else if(p=="Xuất CSV")Export();else if(p=="Cập nhật phiên bản"){if(busy){MessageBox.Show("Đang xử lý dữ liệu, vui lòng thử lại.");return;}if(imageStaging.Any(r=>!r.Saved)||imageActive!=null||entryMaterial!=null&&entryMaterial.Text.Trim()!=""){MessageBox.Show("Lưu nháp hoặc xóa nội dung đang nhập trước khi cập nhật.");return;}string launcher=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MCE.exe");if(!File.Exists(launcher)){MessageBox.Show("Chưa có bộ khởi động MCE.exe.");return;}Process.Start(launcher,"--wait "+Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture));Close();}else {if(busy)return;if((imageStaging.Any(r=>!r.Saved)||imageActive!=null||entryMaterial!=null&&entryMaterial.Text.Trim()!="")&&MessageBox.Show("Đăng xuất sẽ mất chỉnh sửa chưa lưu. Các phiếu nháp đã lưu vẫn được giữ. Tiếp tục?","MCE",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;imageRows.Clear();imageStaging.Clear();if(!IsDemo)google.Reset();Close();}}
  void RefreshGroups(){string old=Convert.ToString(group.SelectedItem);group.Items.Clear();group.Items.Add("Tất cả nhóm");foreach(var g in stock.Select(x=>x[3]).Where(x=>x!="").Distinct().OrderBy(x=>x))group.Items.Add(g);group.SelectedIndex=Math.Max(0,group.Items.IndexOf(old));}
