@@ -1,4 +1,4 @@
-name: MCE V6 WPF beta - isolated update channel
+name: MCE V12.2026 - WPF update channel
 on:
   push:
     branches: ['upgrade/v6.0-wpf-beta']
@@ -41,7 +41,7 @@ jobs:
           $request = Get-Content publish-v6-beta.json -Raw | ConvertFrom-Json
           $v = [string]$request.version
           if (([version]$v).Major -ne 6 -or ([version]$v).Build -lt 0 -or ([version]$v).Revision -ne -1) { throw 'Invalid beta version' }
-          @{version=$v;sync_seconds=300} | ConvertTo-Json -Compress | Set-Content beta-out/channel.json -Encoding utf8NoBOM
+          @{version=$v;display_version='V12.2026';sync_seconds=300} | ConvertTo-Json -Compress | Set-Content beta-out/channel.json -Encoding utf8NoBOM
           "BETA_VERSION=$v" >> $env:GITHUB_ENV
       - name: Run existing tests and WPF screenshot with synthetic data
         shell: pwsh
@@ -101,7 +101,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          $out = Join-Path (Get-Location).Path 'beta-out\MCE-V6-BETA-Setup.exe'
+          $out = Join-Path (Get-Location).Path 'beta-out\MCE-V12.2026-Setup.exe'
           $client = (Resolve-Path beta-out/MCE.Client.exe).Path
           $channel = (Resolve-Path beta-out/channel.json).Path
           $updater = (Resolve-Path beta-out/MCE.BetaUpdater.exe).Path
@@ -114,7 +114,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: MCE-V6-WPF-BETA-not-for-production
+          name: MCE-V12.2026-Windows
           path: beta-out/
       - name: Publish verified V6 beta only
         if: success() && github.ref == 'refs/heads/upgrade/v6.0-wpf-beta'
@@ -140,7 +140,7 @@ jobs:
             if ($LASTEXITCODE -ne 0 -or $h -notmatch '^[0-9a-f]{64}$') { throw 'Hash failed' }
             $hashes[$n] = $h.Trim()
           }
-          @{version=$v.ToString();commit=$commit;files=@{'MCE.Client.exe'=$hashes['MCE.Client.exe'];'channel.json'=$hashes['channel.json']};updater_sha256=$hashes['MCE.BetaUpdater.exe'];notes='Isolated beta; compilation and basic Windows checks passed'} | ConvertTo-Json -Depth 4 | Set-Content latest-v6-beta.json -Encoding utf8NoBOM
+          @{version=$v.ToString();display_version='V12.2026';commit=$commit;files=@{'MCE.Client.exe'=$hashes['MCE.Client.exe'];'channel.json'=$hashes['channel.json']};updater_sha256=$hashes['MCE.BetaUpdater.exe'];notes='V12.2026; compilation and basic Windows checks passed'} | ConvertTo-Json -Depth 4 | Set-Content latest-v6-beta.json -Encoding utf8NoBOM
           git add -- latest-v6-beta.json
           git commit -m "Publish isolated MCE beta $v"
           if ($LASTEXITCODE -ne 0) { throw 'Manifest commit failed' }
