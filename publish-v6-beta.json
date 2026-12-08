@@ -1,5 +1,5 @@
 {
-  "version": "6.0.4",
+  "version": "6.0.5",
   "display_version": "V12.2026",
-  "notes": "December 2026 release name; same V6 updater compatibility, mixed-project printing, photo restoration, updated forms, inline Gemini and MCE icon."
+  "notes": "Repair legacy-to-WPF navigation; WPF equipment catalog with photo lookup, brand filter, real counts and details; enlarge entry forms; recognition summary; Windows navigation and machine preview validation."
 }
