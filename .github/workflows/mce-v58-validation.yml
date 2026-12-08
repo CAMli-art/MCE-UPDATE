@@ -1,7 +1,7 @@
 name: MCE V5.8 candidate validation (never publishes)
 on:
   push:
-    branches: ['upgrade/v5.8.0-rc1', 'upgrade/v5.8.1-image-entry', 'fix/gemini-image-import', 'fix/image-drafts-to-transactions', 'upgrade/v5.8.4-dashboard', 'fix/v5.8.5-flexible-entry', 'fix/v5.8.6-image-auto-match', 'fix/v5.8.7-readable-grid']
+    branches: ['upgrade/v5.9.0-voucher-preview', 'upgrade/v5.8.0-rc1', 'upgrade/v5.8.1-image-entry', 'fix/gemini-image-import', 'fix/image-drafts-to-transactions', 'upgrade/v5.8.4-dashboard', 'fix/v5.8.5-flexible-entry', 'fix/v5.8.6-image-auto-match', 'fix/v5.8.7-readable-grid']
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,7 +32,7 @@ jobs:
           $p = Start-Process -FilePath $output -ArgumentList '--self-test' -PassThru
           if (!$p.WaitForExit(30000)) { $p.Kill(); throw 'Self-test timeout' }
           if ($p.ExitCode -ne 0) { throw 'Self-test failed' }
-          '{"version":"5.8.1","sync_seconds":300}' | Set-Content rc-out/channel.json -Encoding utf8NoBOM
+          '{"version":"5.8.9","sync_seconds":300}' | Set-Content rc-out/channel.json -Encoding utf8NoBOM
           if ($env:GITHUB_REF -eq 'refs/heads/upgrade/v5.8.1-image-entry') {
             $ocr = Start-Process -FilePath $output -ArgumentList '--ocr-smoke' -PassThru
             if (!$ocr.WaitForExit(60000)) { $ocr.Kill(); throw 'OCR runtime test timeout' }
@@ -60,6 +60,18 @@ jobs:
               if (Test-Path "$file.error.txt") { Get-Content "$file.error.txt" }
               throw "Preview failed: $name"
             }
+          }
+      - name: Capture voucher workspace with demo transactions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $file = Join-Path (Get-Location).Path 'rc-out/voucher-preview.png'
+          $exe = (Resolve-Path rc-out/MCE.Client.exe).Path
+          $p = Start-Process -FilePath $exe -ArgumentList ('--voucher-preview "' + $file + '"') -PassThru
+          if (!$p.WaitForExit(30000)) { $p.Kill(); throw 'Voucher preview timeout' }
+          if ($p.ExitCode -ne 0 -or !(Test-Path $file)) {
+            if (Test-Path "$file.error.txt") { Get-Content "$file.error.txt" }
+            throw 'Voucher preview failed'
           }
       - name: Compile launcher and installer; test embedded resources
         shell: pwsh
