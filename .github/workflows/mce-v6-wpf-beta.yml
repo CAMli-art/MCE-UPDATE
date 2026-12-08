@@ -20,6 +20,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force beta-out | Out-Null
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File src/v6/NewMceIcon.ps1 -OutputPath (Join-Path (Get-Location).Path 'beta-out\MCE.ico')
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path beta-out/MCE.ico)) { throw 'Icon creation failed' }
           $framework = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
           $csc = Join-Path $framework 'csc.exe'
           $refs = @('System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Web.Extensions.dll','System.Security.dll','System.Xaml.dll','WindowsBase.dll','PresentationCore.dll','PresentationFramework.dll','ReachFramework.dll','System.Printing.dll','WindowsFormsIntegration.dll')
@@ -33,6 +35,7 @@ jobs:
             $argsList += "/r:$p"
           }
           $argsList += @('src/v5/MCE.cs','src/v5/Backend.cs','src/v6/VoucherWorkspace.cs','src/v6/MainWorkspace.cs' | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
+          $argsList += "/win32icon:$((Resolve-Path beta-out/MCE.ico).Path)"
           & $csc @argsList
           if ($LASTEXITCODE -ne 0) { throw 'WPF compilation failed' }
           $request = Get-Content publish-v6-beta.json -Raw | ConvertFrom-Json
@@ -67,6 +70,20 @@ jobs:
             if (Test-Path "$file.error.txt") { Get-Content "$file.error.txt" }
             throw 'Main preview failed'
           }
+      - name: Capture actual image and material forms
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path beta-out/MCE.Client.exe).Path
+          foreach ($mode in @('image','material')) {
+            $file = Join-Path (Get-Location).Path "beta-out/$mode-preview.png"
+            $p = Start-Process -FilePath $exe -ArgumentList ("--$mode-preview " + '"' + $file + '"') -PassThru
+            if (!$p.WaitForExit(45000)) { $p.Kill(); throw "$mode preview timeout" }
+            if ($p.ExitCode -ne 0 -or !(Test-Path $file)) {
+              if (Test-Path "$file.error.txt") { Get-Content "$file.error.txt" }
+              throw "$mode preview failed"
+            }
+          }
       - name: Build and verify isolated updater
         shell: pwsh
         run: |
@@ -89,7 +106,7 @@ jobs:
           $channel = (Resolve-Path beta-out/channel.json).Path
           $updater = (Resolve-Path beta-out/MCE.BetaUpdater.exe).Path
           $src = (Resolve-Path src/v6/BetaSetup.cs).Path
-          & $csc /nologo /target:winexe /codepage:65001 "/out:$out" /r:System.dll /r:System.Windows.Forms.dll "/resource:$client,MCE.Client.exe" "/resource:$channel,channel.json" "/resource:$updater,MCE.BetaUpdater.exe" $src
+          & $csc /nologo /target:winexe /codepage:65001 "/out:$out" /r:System.dll /r:System.Windows.Forms.dll "/resource:$client,MCE.Client.exe" "/resource:$channel,channel.json" "/resource:$updater,MCE.BetaUpdater.exe" "/win32icon:$((Resolve-Path beta-out/MCE.ico).Path)" $src
           if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
           $p = Start-Process -FilePath $out -ArgumentList '--self-test' -PassThru
           if (!$p.WaitForExit(30000)) { $p.Kill(); throw 'Installer test timeout' }
