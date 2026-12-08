@@ -20,7 +20,7 @@ static class App {
 #endif
  public static string VersionLabel {get{
 #if MCE_WPF
- try{var v=App.Str(App.Get(App.Obj(Json.DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json"),Encoding.UTF8))),"version"));Version parsed;if(Version.TryParse(v,out parsed)&&parsed.Major==6)return "V"+v+" BETA";}catch{}return "V6.0 BETA";
+ try{var v=App.Str(App.Get(App.Obj(Json.DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json"),Encoding.UTF8))),"version"));Version parsed;if(Version.TryParse(v,out parsed)&&parsed.Major==6)return parsed>=new Version(6,0,4)?"V12.2026":"V"+v+" BETA";}catch{}return "V12.2026";
 #else
  try{var v=App.Str(App.Get(App.Obj(Json.DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json"),Encoding.UTF8))),"version"));Version parsed;if(Version.TryParse(v,out parsed)&&parsed>=new Version(5,7,5)&&parsed.Major==5)return "V"+v;}catch{}return "V5.8.1";
 #endif
@@ -583,11 +583,11 @@ class MainForm:Form {
    var local=new Version(App.Str(App.Get(App.Obj(App.Json.DeserializeObject(File.ReadAllText(Path.Combine(dir,"channel.json"),Encoding.UTF8))),"version")));
    var remote=await Task.Run(()=>{using(var wc=new TimedClient()){wc.Encoding=Encoding.UTF8;return App.Obj(App.Json.DeserializeObject(wc.DownloadString("https://raw.githubusercontent.com/CAMli-art/MCE-UPDATE/upgrade/v6.0-wpf-beta/latest-v6-beta.json?check="+Guid.NewGuid().ToString("N"))));}});
    Version v;if(!Version.TryParse(App.Str(App.Get(remote,"version")),out v)||v.Major!=6)throw new Exception("Kênh phiên bản không hợp lệ.");
-   if(v<=local){if(manual)MessageBox.Show("Đang sử dụng phiên bản mới nhất: "+local);return;}
+   if(v<=local){if(manual)MessageBox.Show("Đang sử dụng MCE V12.2026, bản "+local);return;}
    if(File.Exists(Path.Combine(dir,"rollback-block.txt"))&&File.ReadAllText(Path.Combine(dir,"rollback-block.txt")).Trim()==v.ToString()){if(manual)MessageBox.Show("Phiên bản này đã bị khôi phục, chờ bản mới hơn.");return;}
    if(IsDisposed||busy||inlinePrompt||grid.IsCurrentCellInEditMode||imageStaging.Any(r=>!r.Saved)||imageActive!=null||entryMaterial!=null&&entryMaterial.Text.Trim()!="")return;
    if(!manual&&Form.ActiveForm!=this)return;
-   if(MessageBox.Show(this,"Có MCE V"+v+" BETA. Cập nhật và mở lại ngay?","MCE Update",MessageBoxButtons.YesNo)==DialogResult.Yes){Process.Start(new ProcessStartInfo(launcher,"--wait "+Process.GetCurrentProcess().Id){WorkingDirectory=dir,UseShellExecute=true});Close();}
+   if(MessageBox.Show(this,"Có MCE V12.2026 (bản "+v+"). Cập nhật và mở lại ngay?","MCE Update",MessageBoxButtons.YesNo)==DialogResult.Yes){Process.Start(new ProcessStartInfo(launcher,"--wait "+Process.GetCurrentProcess().Id){WorkingDirectory=dir,UseShellExecute=true});Close();}
   }catch(Exception ex){MceSafety.Log("v6-update-check",ex);if(manual)MessageBox.Show("Không kiểm tra được bản mới: "+ex.Message);}finally{checkingUpdate=false;}
  }
 #endif
