@@ -1420,7 +1420,7 @@ sealed class ImageEntry:Form {
  readonly DataGridView table=new DataGridView();
  readonly PictureBox preview=new PictureBox();
  readonly TextBox extracted=new TextBox();
- readonly Label notice=new Label();
+ readonly Label notice=new Label();readonly Label recognizeSummary=new Label(),imageName=new Label();
  readonly ComboBox kind=new ComboBox();
  readonly TextBox project=new TextBox();
  readonly Button scan=new Button();
@@ -1569,10 +1569,10 @@ try{
  Button Btn(string title,Action action){var primary=title.Contains("Gemini")||title.Contains("Chuyển tất cả")||title.StartsWith("Chọn ảnh");var b=new Button{Text=title,AutoSize=true,Height=36,Margin=new Padding(4),FlatStyle=FlatStyle.Flat,BackColor=primary?Color.FromArgb(0,139,100):Color.White,ForeColor=primary?Color.White:Color.FromArgb(10,48,79),Cursor=Cursors.Hand};b.Click+=(a,e)=>action();return b;}
  public ImageEntry(List<Row> rows,List<string[]> materials,string type,string projectName){
   queue=rows;stock=materials;Text="MCE | Nhập/Xuất từ ảnh - kiểm tra trước khi ghi";Size=new Size(1230,750);MinimumSize=new Size(900,600);StartPosition=FormStartPosition.CenterParent;Font=new Font("Segoe UI",11);BackColor=Color.FromArgb(238,245,250);
-  var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(12)};
+  var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(12),BackColor=Color.FromArgb(10,48,79)};
   root.RowStyles.Add(new RowStyle(SizeType.Absolute,62));root.RowStyles.Add(new RowStyle(SizeType.Absolute,90));root.RowStyles.Add(new RowStyle(SizeType.Percent,48));root.RowStyles.Add(new RowStyle(SizeType.Percent,52));root.RowStyles.Add(new RowStyle(SizeType.Absolute,54));
   var heading=new Label{Text="▧  NHẬP / XUẤT TỪ ẢNH\nGemini đọc chứng từ · Kiểm tra dòng trước khi chuyển nháp",Dock=DockStyle.Fill,BackColor=Color.FromArgb(10,48,79),ForeColor=Color.White,Font=new Font("Segoe UI",15,FontStyle.Bold),Padding=new Padding(12,5,0,0)};root.Controls.Add(heading,0,0);
-  var controls=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=true,AutoScroll=true};
+  var controls=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=true,AutoScroll=true,BackColor=Color.FromArgb(244,249,252),Padding=new Padding(9)};
   controls.Controls.Add(Btn("Chọn ảnh JPG/PNG",()=>Choose()));controls.Controls.Add(Btn("Dán ảnh Ctrl+V",()=>PasteImage()));
   scan.Text="Đọc chữ từ ảnh";scan.AutoSize=true;scan.Height=32;scan.Click+=async(a,e)=>await Scan();scan.Visible=false;
   controls.Controls.Add(Btn("Đọc bằng Gemini",()=>ScanAi()));controls.Controls.Add(Btn("Xoay trái",()=>Rotate(RotateFlipType.Rotate270FlipNone)));controls.Controls.Add(Btn("Xoay phải",()=>Rotate(RotateFlipType.Rotate90FlipNone)));
@@ -1581,15 +1581,15 @@ try{
   parse.Text="Tách dòng / dò mã";parse.AutoSize=true;parse.Height=32;parse.Click+=(a,e)=>AddExtracted();controls.Controls.Add(parse);
   root.Controls.Add(controls,0,1);
   var split=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Vertical,Width=1100,SplitterDistance=540};
-  preview.Dock=DockStyle.Fill;preview.SizeMode=PictureBoxSizeMode.Zoom;preview.BackColor=Color.FromArgb(232,238,245);split.Panel1.Controls.Add(preview);
-  extracted.Dock=DockStyle.Fill;extracted.Multiline=true;extracted.ScrollBars=ScrollBars.Both;extracted.WordWrap=true;split.Panel2.Controls.Add(extracted);root.Controls.Add(split,0,2);
+  preview.Dock=DockStyle.Fill;preview.SizeMode=PictureBoxSizeMode.Zoom;preview.BackColor=Color.FromArgb(232,238,245);var imageCard=new Panel{Dock=DockStyle.Fill,Padding=new Padding(8),BackColor=Color.White};imageName.Text="Ảnh chứng từ — chọn ảnh hoặc Ctrl+V";imageName.Dock=DockStyle.Top;imageName.Height=30;imageName.Font=new Font("Segoe UI",11,FontStyle.Bold);imageCard.Controls.Add(preview);imageCard.Controls.Add(imageName);split.Panel1.Controls.Add(imageCard);
+  extracted.Dock=DockStyle.Fill;extracted.Multiline=true;extracted.ScrollBars=ScrollBars.Both;extracted.WordWrap=true;var resultCard=new Panel{Dock=DockStyle.Fill,Padding=new Padding(12),BackColor=Color.White};recognizeSummary.Dock=DockStyle.Top;recognizeSummary.Height=76;recognizeSummary.Font=new Font("Segoe UI",13,FontStyle.Bold);recognizeSummary.ForeColor=Color.FromArgb(0,100,76);resultCard.Controls.Add(extracted);resultCard.Controls.Add(recognizeSummary);split.Panel2.Controls.Add(resultCard);root.Controls.Add(split,0,2);
   table.Dock=DockStyle.Fill;table.BackgroundColor=Color.White;table.EnableHeadersVisualStyles=false;table.ColumnHeadersDefaultCellStyle.BackColor=Color.FromArgb(20,43,61);table.ColumnHeadersDefaultCellStyle.ForeColor=Color.White;table.ColumnHeadersDefaultCellStyle.Font=new Font("Segoe UI",10,FontStyle.Bold);table.ColumnHeadersHeight=38;table.RowTemplate.Height=42;table.DefaultCellStyle.WrapMode=DataGridViewTriState.True;table.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.AllCellsExceptHeaders;table.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(240,246,250);table.AllowUserToAddRows=false;table.AllowUserToDeleteRows=false;table.RowHeadersVisible=false;table.SelectionMode=DataGridViewSelectionMode.FullRowSelect;table.MultiSelect=false;table.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill;
   string[] headers={"Dòng đọc từ ảnh","Mã MCE","Tên / thông số (theo kho)","SL","Loại","Dự án","Ghi chú","Kiểm tra"};
   int[] widths={230,110,235,70,75,130,130,140};
   for(int i=0;i<headers.Length;i++){int col=table.Columns.Add("c"+i,headers[i]);table.Columns[col].FillWeight=widths[i];table.Columns[col].MinimumWidth=45;table.Columns[col].SortMode=DataGridViewColumnSortMode.NotSortable;table.Columns[col].ReadOnly=i==0||i==2||i==7;}
-  table.CellEndEdit+=(a,e)=>{if(e.RowIndex>=0&&e.RowIndex<queue.Count){Capture();UpdateRow(e.RowIndex);}};
+  table.CellEndEdit+=(a,e)=>{if(e.RowIndex>=0&&e.RowIndex<queue.Count){Capture();UpdateRow(e.RowIndex);RecognitionSummary();}};
   root.Controls.Add(table,0,3);
-  var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true};
+  var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true,BackColor=Color.FromArgb(244,249,252),Padding=new Padding(5)};
   actions.Controls.Add(Btn("Gợi ý mã gần đúng",()=>PickCode()));
   actions.Controls.Add(Btn("Xóa dòng chọn",()=>{if(loading)return;Capture();int i=Index();if(i>=0&&!queue[i].Saved){queue.RemoveAt(i);Redraw();}}));
   actions.Controls.Add(Btn("Chuyển tất cả sang Xuất nhập",()=>AcceptAll()));
@@ -1606,9 +1606,9 @@ try{
   if(queue.Count+parsed.Count>300){MessageBox.Show("Tối đa 300 dòng chờ; xử lý hoặc xóa bớt.");return;}
   queue.AddRange(parsed);lastParsed=signature;Redraw();int matched=parsed.Count(x=>x.Code!="");notice.Text="Đã đọc "+parsed.Count+" dòng | Khớp mã "+matched+" | Chờ chọn "+(parsed.Count-matched)+".";
  }
- void Choose(){if(loading)return;using(var d=new OpenFileDialog{Filter="Ảnh|*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff",CheckFileExists=true}){if(d.ShowDialog(this)!=DialogResult.OK)return;try{if(new FileInfo(d.FileName).Length>30*1024*1024)throw new Exception("Ảnh quá 30 MB.");using(var img=Image.FromFile(d.FileName))SetImage(Normalize(img));}catch(Exception e){MessageBox.Show(e.Message);}}}
+ void Choose(){if(loading)return;using(var d=new OpenFileDialog{Filter="Ảnh|*.jpg;*.jpeg;*.png;*.bmp;*.tif;*.tiff",CheckFileExists=true}){if(d.ShowDialog(this)!=DialogResult.OK)return;try{if(new FileInfo(d.FileName).Length>30*1024*1024)throw new Exception("Ảnh quá 30 MB.");using(var img=Image.FromFile(d.FileName))SetImage(Normalize(img));imageName.Text="Ảnh: "+Path.GetFileName(d.FileName);}catch(Exception e){MessageBox.Show(e.Message);}}}
  void PasteImage(){if(loading)return;try{if(!Clipboard.ContainsImage()){notice.Text="Clipboard không có ảnh.";return;}using(var img=Clipboard.GetImage())SetImage(Normalize(img));}catch(Exception e){MessageBox.Show(e.Message);}}
- void SetImage(Bitmap b){var old=preview.Image;preview.Image=b;if(old!=null)old.Dispose();extracted.Clear();notice.Text="Đã nhận ảnh; bấm Đọc bằng Gemini.";}
+ void SetImage(Bitmap b){var old=preview.Image;preview.Image=b;if(old!=null)old.Dispose();extracted.Clear();imageName.Text="Ảnh chứng từ đã chọn";notice.Text="Đã nhận ảnh; bấm Đọc bằng Gemini.";}
  void Rotate(RotateFlipType rotation){if(loading||preview.Image==null)return;var b=new Bitmap(preview.Image);b.RotateFlip(rotation);SetImage(b);}
  static object AiField(object x,string k){return App.Get(App.Obj(x),k);}
  static string CleanAi(object v){return App.Str(v).Replace('\t',' ').Replace('\r',' ').Replace('\n',' ').Trim();}
@@ -1653,7 +1653,8 @@ try{
  string Cell(int i,int j){return Convert.ToString(table.Rows[i].Cells[j].Value)??"";}
  void Capture(){if(table.IsCurrentCellInEditMode)table.EndEdit();for(int i=0;i<table.Rows.Count&&i<queue.Count;i++){var r=queue[i];if(r.Saved)continue;string next=Cell(i,1).Trim();if(next!=r.Code)r.AutoMatched=false;r.Code=next;r.Qty=Cell(i,3).Trim();r.Kind=Cell(i,4).Trim().ToUpperInvariant();r.Project=Cell(i,5).Trim();r.Note=Cell(i,6).Trim();}}
  void UpdateRow(int i){var r=queue[i];var m=Exact(stock,r.Code);table.Rows[i].Cells[2].Value=m==null?"":m[1]+" | "+m[2]+" | "+m[5];string issue=Problem(r,stock);table.Rows[i].Cells[7].Value=r.AutoMatched?"TỰ KHỚP | "+issue:issue;table.Rows[i].DefaultCellStyle.BackColor=r.Saved?Color.Honeydew:issue=="CHỜ XÁC NHẬN"?Color.LightCyan:Color.MistyRose;}
- void Redraw(){table.Rows.Clear();foreach(var r in queue){int i=table.Rows.Add(r.Source,r.Code,"",r.Qty,r.Kind,r.Project,r.Note,"");table.Rows[i].ReadOnly=r.Saved;UpdateRow(i);}}
+ void Redraw(){table.Rows.Clear();foreach(var r in queue){int i=table.Rows.Add(r.Source,r.Code,"",r.Qty,r.Kind,r.Project,r.Note,"");table.Rows[i].ReadOnly=r.Saved;UpdateRow(i);}RecognitionSummary();}
+ void RecognitionSummary(){int matched=queue.Count(r=>Exact(stock,r.Code)!=null);recognizeSummary.Text="KẾT QUẢ NHẬN DẠNG\nTổng dòng: "+queue.Count+"   |   Khớp mã: "+matched+"   |   Chưa khớp: "+(queue.Count-matched);}
  void PickCode(){if(loading)return;Capture();int i=Index();if(i<0||queue[i].Saved)return;using(var f=new Form{Text="Chọn vật tư đúng mã và thông số",Size=new Size(710,500),StartPosition=FormStartPosition.CenterParent}){
   var search=new TextBox{Dock=DockStyle.Top,Text=""};var list=new ListBox{Dock=DockStyle.Fill};var candidates=new List<string[]>();var row=queue[i];
   Action update=()=>{string q=search.Text.Trim();var tokens=Tokens(q);candidates=q==""?Suggestions(row,stock):stock.Where(r=>r.Length>=12&&tokens.All(t=>ImageKey(String.Join(" ",r.Take(7))).Contains(t))).Take(300).ToList();if(q==""&&candidates.Count==0)candidates=stock.Where(r=>r.Length>=12).Take(300).ToList();list.Items.Clear();list.Items.AddRange(candidates.Select(r=>r[0]+" | "+r[1]+" | "+r[2]+" | "+r[5]).Cast<object>().ToArray());};
