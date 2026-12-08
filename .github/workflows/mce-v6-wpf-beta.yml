@@ -1,10 +1,14 @@
-name: MCE V6 WPF beta - never publish
+name: MCE V6 WPF beta - isolated update channel
 on:
   push:
     branches: ['upgrade/v6.0-wpf-beta']
+    paths: ['publish-v6-beta.json', '.github/workflows/mce-v6-wpf-beta.yml']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
+concurrency:
+  group: mce-v6-beta-publish
+  cancel-in-progress: false
 jobs:
   validate:
     runs-on: windows-latest
@@ -31,7 +35,71 @@ jobs:
           $argsList += @('src/v5/MCE.cs','src/v5/Backend.cs','src/v6/VoucherWorkspace.cs','src/v6/MainWorkspace.cs' | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
           & $csc @argsList
           if ($LASTEXITCODE -ne 0) { throw 'WPF compilation failed' }
-          '{"version":"6.0.0","sync_seconds":300}' | Set-Content beta-out/channel.json -Encoding utf8NoBOM
+          $request = Get-Content publish-v6-beta.json -Raw | ConvertFrom-Json
+          $v = [string]$request.version
+          if ($v -notmatch '^6\.[0-9]+\.[0-9]+
+      - name: Run existing tests and WPF screenshot with synthetic data
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path beta-out/MCE.Client.exe).Path
+          $test = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru
+          if (!$test.WaitForExit(30000)) { $test.Kill(); throw 'Self-test timeout' }
+          if ($test.ExitCode -ne 0) { throw 'Self-test failed' }
+          $file = Join-Path (Get-Location).Path 'beta-out/WPF-voucher-preview.png'
+          $p = Start-Process -FilePath $exe -ArgumentList ('--wpf-preview "' + $file + '"') -PassThru
+          if (!$p.WaitForExit(45000)) { $p.Kill(); throw 'WPF preview timeout' }
+          if ($p.ExitCode -ne 0 -or !(Test-Path $file)) {
+            if (Test-Path "$file.error.txt") { Get-Content "$file.error.txt" }
+            throw 'WPF preview failed'
+          }
+      - name: Capture new WPF main workspace
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path beta-out/MCE.Client.exe).Path
+          $file = Join-Path (Get-Location).Path 'beta-out/WPF-main-preview.png'
+          $p = Start-Process -FilePath $exe -ArgumentList ('--wpf-home-preview "' + $file + '"') -PassThru
+          if (!$p.WaitForExit(45000)) { $p.Kill(); throw 'Main preview timeout' }
+          if ($p.ExitCode -ne 0 -or !(Test-Path $file)) {
+            if (Test-Path "$file.error.txt") { Get-Content "$file.error.txt" }
+            throw 'Main preview failed'
+          }
+      - name: Build and verify isolated updater
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $out = Join-Path (Get-Location).Path 'beta-out\MCE.BetaUpdater.exe'
+          $src = (Resolve-Path src/v6/BetaUpdater.cs).Path
+          & $csc /nologo /target:winexe /codepage:65001 "/out:$out" /r:System.dll /r:System.Core.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Security.dll $src
+          if ($LASTEXITCODE -ne 0) { throw 'Updater compilation failed' }
+          $p = Start-Process -FilePath $out -ArgumentList '--self-test' -PassThru
+          if (!$p.WaitForExit(30000)) { $p.Kill(); throw 'Updater test timeout' }
+          if ($p.ExitCode -ne 0) { throw 'Updater test failed' }
+      - name: Build isolated V6 beta setup and test embedded resources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $out = Join-Path (Get-Location).Path 'beta-out\MCE-V6-BETA-Setup.exe'
+          $client = (Resolve-Path beta-out/MCE.Client.exe).Path
+          $channel = (Resolve-Path beta-out/channel.json).Path
+          $updater = (Resolve-Path beta-out/MCE.BetaUpdater.exe).Path
+          $src = (Resolve-Path src/v6/BetaSetup.cs).Path
+          & $csc /nologo /target:winexe /codepage:65001 "/out:$out" /r:System.dll /r:System.Windows.Forms.dll "/resource:$client,MCE.Client.exe" "/resource:$channel,channel.json" "/resource:$updater,MCE.BetaUpdater.exe" $src
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
+          $p = Start-Process -FilePath $out -ArgumentList '--self-test' -PassThru
+          if (!$p.WaitForExit(30000)) { $p.Kill(); throw 'Installer test timeout' }
+          if ($p.ExitCode -ne 0) { throw 'Installer test failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MCE-V6-WPF-BETA-not-for-production
+          path: beta-out/
+) { throw 'Invalid beta version' }
+          @{version=$v;sync_seconds=300} | ConvertTo-Json -Compress | Set-Content beta-out/channel.json -Encoding utf8NoBOM
+          "BETA_VERSION=$v" >> $env:GITHUB_ENV
       - name: Run existing tests and WPF screenshot with synthetic data
         shell: pwsh
         run: |
@@ -78,3 +146,33 @@ jobs:
         with:
           name: MCE-V6-WPF-BETA-not-for-production
           path: beta-out/
+      - name: Publish verified V6 beta only
+        if: success() && github.ref == 'refs/heads/upgrade/v6.0-wpf-beta'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = [version]$env:BETA_VERSION
+          if (Test-Path latest-v6-beta.json) {
+            $old = Get-Content latest-v6-beta.json -Raw | ConvertFrom-Json
+            if ($v -le [version]$old.version) { Write-Host 'No newer beta requested'; exit 0 }
+          }
+          git config user.name 'MCE beta build bot'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          New-Item -ItemType Directory -Force v6-beta | Out-Null
+          Copy-Item beta-out/MCE.Client.exe,beta-out/channel.json,beta-out/MCE.BetaUpdater.exe v6-beta/ -Force
+          git add -f -- v6-beta/MCE.Client.exe v6-beta/channel.json v6-beta/MCE.BetaUpdater.exe
+          git commit -m "Build verified MCE beta $v"
+          if ($LASTEXITCODE -ne 0) { throw 'Binary commit failed' }
+          $commit = (git rev-parse HEAD).Trim()
+          $hashes = @{}
+          foreach ($n in @('MCE.Client.exe','channel.json','MCE.BetaUpdater.exe')) {
+            $h = python -c "import hashlib,subprocess,sys; print(hashlib.sha256(subprocess.check_output(['git','cat-file','blob',sys.argv[1]])).hexdigest())" "${commit}:v6-beta/$n"
+            if ($LASTEXITCODE -ne 0 -or $h -notmatch '^[0-9a-f]{64}$') { throw 'Hash failed' }
+            $hashes[$n] = $h.Trim()
+          }
+          @{version=$v.ToString();commit=$commit;files=@{'MCE.Client.exe'=$hashes['MCE.Client.exe'];'channel.json'=$hashes['channel.json']};updater_sha256=$hashes['MCE.BetaUpdater.exe'];notes='Isolated beta; compilation and basic Windows checks passed'} | ConvertTo-Json -Depth 4 | Set-Content latest-v6-beta.json -Encoding utf8NoBOM
+          git add -- latest-v6-beta.json
+          git commit -m "Publish isolated MCE beta $v"
+          if ($LASTEXITCODE -ne 0) { throw 'Manifest commit failed' }
+          git push origin HEAD:upgrade/v6.0-wpf-beta
+          if ($LASTEXITCODE -ne 0) { throw 'Beta publication failed; no forced push' }
