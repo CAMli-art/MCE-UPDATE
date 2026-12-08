@@ -1,0 +1,52 @@
+name: MCE V6 WPF beta - never publish
+on:
+  push:
+    branches: ['upgrade/v6.0-wpf-beta']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build WPF client using .NET Framework
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force beta-out | Out-Null
+          $framework = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+          $csc = Join-Path $framework 'csc.exe'
+          $refs = @('System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Web.Extensions.dll','System.Security.dll','System.Xaml.dll','WindowsBase.dll','PresentationCore.dll','PresentationFramework.dll','ReachFramework.dll','System.Printing.dll')
+          $argsList = @('/nologo','/target:winexe','/optimize+','/codepage:65001','/define:MCE_WPF','/out:beta-out/MCE.Client.exe','/resource:src/v6/VoucherWindow.xaml,MceV6.VoucherWindow.xaml')
+          foreach ($name in $refs) {
+            $p = Join-Path $framework $name
+            if (!(Test-Path $p)) { $p = Join-Path "$framework\WPF" $name }
+            if (!(Test-Path $p)) { throw "Missing framework reference $name" }
+            $argsList += "/r:$p"
+          }
+          $argsList += @('src/v5/MCE.cs','src/v5/Backend.cs','src/v6/VoucherWorkspace.cs')
+          & $csc @argsList
+          if ($LASTEXITCODE -ne 0) { throw 'WPF compilation failed' }
+          '{"version":"5.8.9","sync_seconds":300}' | Set-Content beta-out/channel.json -Encoding utf8NoBOM
+      - name: Run existing tests and WPF screenshot with synthetic data
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path beta-out/MCE.Client.exe).Path
+          $test = Start-Process -FilePath $exe -ArgumentList '--self-test' -PassThru
+          if (!$test.WaitForExit(30000)) { $test.Kill(); throw 'Self-test timeout' }
+          if ($test.ExitCode -ne 0) { throw 'Self-test failed' }
+          $file = Join-Path (Get-Location).Path 'beta-out/WPF-voucher-preview.png'
+          $p = Start-Process -FilePath $exe -ArgumentList ('--wpf-preview "' + $file + '"') -PassThru
+          if (!$p.WaitForExit(45000)) { $p.Kill(); throw 'WPF preview timeout' }
+          if ($p.ExitCode -ne 0 -or !(Test-Path $file)) {
+            if (Test-Path "$file.error.txt") { Get-Content "$file.error.txt" }
+            throw 'WPF preview failed'
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MCE-V6-WPF-BETA-not-for-production
+          path: beta-out/
