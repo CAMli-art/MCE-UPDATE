@@ -31,7 +31,7 @@ jobs:
           $argsList += @('src/v5/MCE.cs','src/v5/Backend.cs','src/v6/VoucherWorkspace.cs' | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
           & $csc @argsList
           if ($LASTEXITCODE -ne 0) { throw 'WPF compilation failed' }
-          '{"version":"5.8.9","sync_seconds":300}' | Set-Content beta-out/channel.json -Encoding utf8NoBOM
+          '{"version":"6.0.0","sync_seconds":300}' | Set-Content beta-out/channel.json -Encoding utf8NoBOM
       - name: Run existing tests and WPF screenshot with synthetic data
         shell: pwsh
         run: |
@@ -47,6 +47,20 @@ jobs:
             if (Test-Path "$file.error.txt") { Get-Content "$file.error.txt" }
             throw 'WPF preview failed'
           }
+      - name: Build isolated V6 beta setup and test embedded resources
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $out = Join-Path (Get-Location).Path 'beta-out\MCE-V6-BETA-Setup.exe'
+          $client = (Resolve-Path beta-out/MCE.Client.exe).Path
+          $channel = (Resolve-Path beta-out/channel.json).Path
+          $src = (Resolve-Path src/v6/BetaSetup.cs).Path
+          & $csc /nologo /target:winexe /codepage:65001 "/out:$out" /r:System.dll /r:System.Windows.Forms.dll "/resource:$client,MCE.Client.exe" "/resource:$channel,channel.json" $src
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
+          $p = Start-Process -FilePath $out -ArgumentList '--self-test' -PassThru
+          if (!$p.WaitForExit(30000)) { $p.Kill(); throw 'Installer test timeout' }
+          if ($p.ExitCode -ne 0) { throw 'Installer test failed' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
