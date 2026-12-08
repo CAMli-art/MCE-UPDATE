@@ -1,4 +1,4 @@
 {
-  "version": "6.0.2",
-  "notes": "Gemini default, simplified assistant UI, validated read-only commands to navigate and filter MCE directly, Groq fallback."
+  "version": "6.0.3",
+  "notes": "Mixed project voucher printing; restore same-warehouse cached photos and online retry; thumbnail table; redesigned image intake and material creation; inline Gemini command; MCE icon."
 }
