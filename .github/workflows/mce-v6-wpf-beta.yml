@@ -18,7 +18,7 @@ jobs:
           New-Item -ItemType Directory -Force beta-out | Out-Null
           $framework = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
           $csc = Join-Path $framework 'csc.exe'
-          $refs = @('System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Web.Extensions.dll','System.Security.dll','System.Xaml.dll','WindowsBase.dll','PresentationCore.dll','PresentationFramework.dll','ReachFramework.dll','System.Printing.dll')
+          $refs = @('System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Web.Extensions.dll','System.Security.dll','System.Xaml.dll','WindowsBase.dll','PresentationCore.dll','PresentationFramework.dll','ReachFramework.dll','System.Printing.dll','WindowsFormsIntegration.dll')
           $output = Join-Path (Get-Location).Path 'beta-out\MCE.Client.exe'
           $resource = (Resolve-Path src/v6/VoucherWindow.xaml).Path
           $argsList = @('/nologo','/target:winexe','/optimize+','/codepage:65001','/define:MCE_WPF',"/out:$output","/resource:$resource,MceV6.VoucherWindow.xaml")
@@ -28,7 +28,7 @@ jobs:
             if (!(Test-Path $p)) { throw "Missing framework reference $name" }
             $argsList += "/r:$p"
           }
-          $argsList += @('src/v5/MCE.cs','src/v5/Backend.cs','src/v6/VoucherWorkspace.cs' | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
+          $argsList += @('src/v5/MCE.cs','src/v5/Backend.cs','src/v6/VoucherWorkspace.cs','src/v6/MainWorkspace.cs' | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
           & $csc @argsList
           if ($LASTEXITCODE -ne 0) { throw 'WPF compilation failed' }
           '{"version":"6.0.0","sync_seconds":300}' | Set-Content beta-out/channel.json -Encoding utf8NoBOM
@@ -46,6 +46,18 @@ jobs:
           if ($p.ExitCode -ne 0 -or !(Test-Path $file)) {
             if (Test-Path "$file.error.txt") { Get-Content "$file.error.txt" }
             throw 'WPF preview failed'
+          }
+      - name: Capture new WPF main workspace
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path beta-out/MCE.Client.exe).Path
+          $file = Join-Path (Get-Location).Path 'beta-out/WPF-main-preview.png'
+          $p = Start-Process -FilePath $exe -ArgumentList ('--wpf-home-preview "' + $file + '"') -PassThru
+          if (!$p.WaitForExit(45000)) { $p.Kill(); throw 'Main preview timeout' }
+          if ($p.ExitCode -ne 0 -or !(Test-Path $file)) {
+            if (Test-Path "$file.error.txt") { Get-Content "$file.error.txt" }
+            throw 'Main preview failed'
           }
       - name: Build isolated V6 beta setup and test embedded resources
         shell: pwsh
