@@ -20,7 +20,7 @@ namespace MceV6 {
  public sealed class VoucherRow : INotifyPropertyChanged {
   public string[] Data {get;private set;}
   public int Index {get;set;}
-  public string Code {get{return Data[2];}} public string Name {get{return Data[3];}} public string Spec {get{return Data[4];}} public string Unit {get{return Data[5];}} public string Qty {get{return Data[6];}} public string Note {get{return Data[9];}}
+  public string Code {get{return Data[2];}} public string Name {get{return Data[3];}} public string Spec {get{return Data[4];}} public string Unit {get{return Data[5];}} public string Qty {get{return Data[6];}} public string Note {get{return Data[9];}} public string Project {get{return Data[7];}}
   bool selected;public bool Selected{get{return selected;}set{if(selected==value)return;selected=value;if(PropertyChanged!=null)PropertyChanged(this,new PropertyChangedEventArgs("Selected"));}}
   public event PropertyChangedEventHandler PropertyChanged;
   public VoucherRow(string[] data,int i){Data=data;Index=i;}
@@ -87,11 +87,11 @@ namespace MceV6 {
   double Measure(FrameworkElement el){el.Measure(new Size(W-2*M,double.PositiveInfinity));return el.DesiredSize.Height;}
   FixedDocument MakeDocument(VoucherRow[] rows){
    if(rows.Length==0)throw new InvalidOperationException("Tích chọn vật tư để xem trước phiếu A4.");
-   var projects=rows.Select(r=>r.Data[7]).Distinct(StringComparer.CurrentCultureIgnoreCase).ToArray();if(projects.Length!=1)throw new InvalidOperationException("Chọn các dòng cùng bộ phận / dự án.");
-   string project=Text("ProjectPrint");if(project=="")project=projects[0];var doc=new FixedDocument();doc.DocumentPaginator.PageSize=new Size(W,H);
+   var projects=rows.Select(r=>r.Data[7]).Distinct(StringComparer.CurrentCultureIgnoreCase).ToArray();
+   string project=Text("ProjectPrint");if(projects.Length>1)project=(project==""?"Nhiều dự án":project)+" (xem từng dòng)";else if(project=="")project=projects[0];var doc=new FixedDocument();doc.DocumentPaginator.PageSize=new Size(W,H);
    int idx=0,page=0;while(idx<rows.Length){page++;var fixedPage=new FixedPage{Width=W,Height=H,Background=Brushes.White};var stack=new StackPanel{Width=W-2*M};FixedPage.SetLeft(stack,M);FixedPage.SetTop(stack,M);fixedPage.Children.Add(stack);
     var header=Header(project);double used=Measure(header);stack.Children.Add(header);var th=Row(new[]{"STT","Tên hàng hóa","ĐVT","Số lượng","Ghi chú"},true);used+=Measure(th);stack.Children.Add(th);int start=idx;
-    while(idx<rows.Length){var r=rows[idx];var row=Row(new[]{(idx+1).ToString(),r.Name+(String.IsNullOrWhiteSpace(r.Spec)?"":"\n"+r.Spec),r.Unit,r.Qty,r.Note},false);double h=Measure(row);if(used+h>H-2*M-200){if(idx==start)throw new InvalidOperationException("Nội dung quá dài cho A4. Rút ngắn thông tin đầu phiếu hoặc xuất CSV.");break;}stack.Children.Add(row);used+=h;idx++;}
+    while(idx<rows.Length){var r=rows[idx];var row=Row(new[]{(idx+1).ToString(),r.Name+(String.IsNullOrWhiteSpace(r.Spec)?"":"\n"+r.Spec),r.Unit,r.Qty,projects.Length>1?("DA: "+(r.Data[7]==""?"Chưa ghi":r.Data[7])+(r.Note==""?"":"\n"+r.Note)):r.Note},false);double h=Measure(row);if(used+h>H-2*M-200){if(idx==start)throw new InvalidOperationException("Nội dung quá dài cho A4. Rút ngắn thông tin đầu phiếu hoặc xuất CSV.");break;}stack.Children.Add(row);used+=h;idx++;}
     stack.Children.Add(new Border{Height=1,Background=Brushes.Black});if(idx==rows.Length){var note=Txt("- Phiếu "+(kind=="NHẬP"?"nhập":"xuất")+" kho này được lập thành 02 (hai) bản, có giá trị như nhau. Mỗi bên giữ 01 (một) bản.",15);note.Margin=new Thickness(0,18,0,12);stack.Children.Add(note);var sign=new Grid();sign.ColumnDefinitions.Add(new ColumnDefinition());sign.ColumnDefinitions.Add(new ColumnDefinition());var a=Txt(kind=="NHẬP"?"Người Giao Hàng":"Người Nhận Hàng",16,true);a.TextAlignment=TextAlignment.Center;sign.Children.Add(a);var b=Txt("Người Lập Phiếu",16,true);b.TextAlignment=TextAlignment.Center;Grid.SetColumn(b,1);sign.Children.Add(b);stack.Children.Add(sign);var maker=Txt(Text("Maker"),16,true);maker.TextAlignment=TextAlignment.Center;maker.Width=(W-2*M)/2;maker.HorizontalAlignment=HorizontalAlignment.Right;maker.Margin=new Thickness(0,76,0,0);stack.Children.Add(maker);}
     var pn=Txt(page.ToString(),12);FixedPage.SetLeft(pn,W/2);FixedPage.SetTop(pn,H-25);fixedPage.Children.Add(pn);var content=new PageContent();((System.Windows.Markup.IAddChild)content).AddChild(fixedPage);doc.Pages.Add(content);
    }return doc;
@@ -102,7 +102,7 @@ namespace MceV6 {
   public static void Demo(string logo,Func<string[],bool,DateTime,DateTime,string,string,string,bool> filter){Capture(null,logo,filter);}
   public static void Capture(string path,string logo,Func<string[],bool,DateTime,DateTime,string,string,string,bool> filter){
    string[] names={"Mũi khoan chống tâm","Taro M6 ren xoắn","Taro M8","Taro M8 ren xoắn","Taro M10","Taro M10 ren xoắn","Taro M12","Mũi khoan bê tông thường Ø10","Mũi khoan bê tông thường Ø8","Nối nhanh Ø8"};
-   var rows=names.Select((n,i)=>new[]{DateTime.Today.ToString("dd/MM/yyyy"),"XUẤT","DEMO-"+(i+1).ToString("D4"),n,i==0?"Ø3":i>=7?"Ø10 mm":"","Cái",(i%3+1).ToString(),"Xưởng","Demo","","","OK",(i+8).ToString()}).ToArray();
+   var rows=names.Select((n,i)=>new[]{DateTime.Today.ToString("dd/MM/yyyy"),"XUẤT","DEMO-"+(i+1).ToString("D4"),n,i==0?"Ø3":i>=7?"Ø10 mm":"","Cái",(i%3+1).ToString(),i%2==0?"Xưởng":"Tài Ký","Demo","","","OK",(i+8).ToString()}).ToArray();
    var ui=new VoucherWorkspace(rows,"DEMO","xem",logo,filter,()=>{},true);ui.w.Width=1600;ui.w.Height=900;ui.w.Show();
    ui.C<ComboBox>("Receiver").Text="Xưởng sản xuất";ui.C<ComboBox>("ProjectPrint").Text="Dự án minh họa";ui.C<TextBox>("Number").Text="DEMO/PXK";ui.source[0].Selected=true;ui.source[1].Selected=true;ui.source[4].Selected=true;ui.source[6].Selected=true;
    ui.Render();ui.w.UpdateLayout();ui.w.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));ui.w.UpdateLayout();
