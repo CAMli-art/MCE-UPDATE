@@ -960,6 +960,9 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
   if(ledgerV58){MessageBox.Show("Chưa hỗ trợ nhập từ ảnh cho sổ vị trí mới.");return;}
   if(stock.Count==0){MessageBox.Show("Đồng bộ danh mục trước.");return;}LoadDrafts();
   using(var f=new ImageEntry(imageStaging,stock,entryType==null?"XUẤT":entryType.Text,entryProject==null?"":entryProject.Text.Trim())){
+#if MCE_WPF
+   f.WindowState=FormWindowState.Maximized;
+#endif
    if(f.ShowDialog(this)!=DialogResult.OK||!f.TransferAll)return;
    if(!CanWrite())return;
    var incoming=imageStaging.Where(x=>!x.Saved).ToArray();if(incoming.Length==0)return;
@@ -1133,7 +1136,12 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
    string[] names={"Nối nhanh – Ống Ø8","Nối nhanh – Ống Ø10","Mũi khoan chống tâm","Taro M6 ren xoắn","Taro M8","Taro M10","Taro M12","Mũi khoan bê tông thường","Cùm inox Ø21","Đá cắt"};
    for(int i=0;i<names.Length;i++){f.stock.Add(new[]{"DEMO-"+(i+1).ToString("D4"),names[i],i<2?"Ren 21":i==2?"Ø3":"Thông số mẫu","VẬT TƯ MẪU","Cơ khí","Cái","","10","0","0",(i%3==0?0:i+10).ToString(),i%3==0?"CẦN NHẬP":"ĐỦ HÀNG"});}
    f.status.Text="DEMO — dữ liệu minh họa, không kết nối kho thật";f.wpfHome.Update();f.wpfHome.UpdateLayout();Application.DoEvents();
-   if(f.wpfHost==null||!f.wpfHost.Visible)throw new Exception("WPF main shell not visible");f.wpfHome.Capture(path);f.Close();
+   if(f.wpfHost==null||!f.wpfHost.Visible)throw new Exception("WPF main shell not visible");
+   f.wpfLegacy=true;f.wpfHost.Visible=false;f.wpfBack.Visible=true;f.Nav("Danh mục và tồn kho");if(f.wpfLegacy||!f.wpfHost.Visible||f.wpfBack.Visible)throw new Exception("Legacy navigation did not restore WPF");
+   f.wpfHome.Capture(path);
+   f.machines=new[]{new[]{"1","MCE-MM-DEMO1","Máy chấn mẫu","Thiết bị định hình","DEMO","RG 80","","80T","Cái","1","Xưởng","","","","","","","","",""},new[]{"2","MCE-MM-DEMO2","Máy nén khí mẫu","Hạ tầng","DEMO","ZV11-SR","","11 kW","Cái","1","Xưởng","","","","","","","","",""}};
+   f.wpfHome.Update();f.Nav("Danh mục máy móc");f.wpfHome.UpdateLayout();Application.DoEvents();if(f.wpfLegacy||!f.wpfHost.Visible)throw new Exception("Machine catalog did not open in WPF");
+   f.wpfHome.Capture(Path.Combine(Path.GetDirectoryName(path),"WPF-machines-preview.png"));f.Close();
   }
 #else
  throw new NotSupportedException("WPF build required");
@@ -1294,7 +1302,7 @@ static class MaterialPicker {
  c[0].SelectionChangeCommitted+=(a,b)=>name();c[0].Leave+=(a,b)=>name();c[1].SelectionChangeCommitted+=(a,b)=>group();c[1].Leave+=(a,b)=>group();
 
  foot.Controls.Add(new Label{Text="Tên + thông số trùng sẽ bị từ chối. Mã được cấp tự động; ảnh chính thức gán sau khi lưu.",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,ForeColor=Color.FromArgb(15,48,75)},0,0);string[] result=null;var ok=new Button{Text="✓ Lưu vật tư",Dock=DockStyle.Fill,Margin=new Padding(4),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(0,139,100),ForeColor=Color.White};var cancel=new Button{Text="Hủy",Dock=DockStyle.Fill,Margin=new Padding(4),DialogResult=DialogResult.Cancel};
- ok.Click+=(a,b)=>{var v=c.Select(x=>x.Text.Trim()).ToArray();if(new[]{0,1,2,4}.Any(i=>v[i]=="")){MessageBox.Show("Nhập đủ tên, nhóm chính, nhóm con và ĐVT.");return;}if(rows.Any(r=>Eq(r[1],v[0])&&Eq(r[2],v[3]))){MessageBox.Show("Tên và thông số đã có. Chọn vật tư hiện có hoặc nhập quy cách khác.");return;}result=v;f.DialogResult=DialogResult.OK;};foot.Controls.Add(ok,1,0);foot.Controls.Add(cancel,2,0);showSummary();f.AcceptButton=ok;f.CancelButton=cancel;if(capturePath!=null){f.StartPosition=FormStartPosition.Manual;f.Location=Point.Empty;f.Show();c[0].Text="Nối nhanh";c[1].Text="VẬT TƯ KHÍ NÉN";c[2].Text="Nối nhanh";c[3].Text="Ren 17";c[4].Text="Cái";c[5].Text="Airtac";Application.DoEvents();using(var bmp=new Bitmap(f.ClientSize.Width,f.ClientSize.Height)){f.DrawToBitmap(bmp,new Rectangle(Point.Empty,bmp.Size));bmp.Save(capturePath,System.Drawing.Imaging.ImageFormat.Png);}f.Close();return null;}return f.ShowDialog(owner)==DialogResult.OK?result:null;}}
+ ok.Click+=(a,b)=>{var v=c.Select(x=>x.Text.Trim()).ToArray();if(new[]{0,1,2,4}.Any(i=>v[i]=="")){MessageBox.Show("Nhập đủ tên, nhóm chính, nhóm con và ĐVT.");return;}if(rows.Any(r=>Eq(r[1],v[0])&&Eq(r[2],v[3]))){MessageBox.Show("Tên và thông số đã có. Chọn vật tư hiện có hoặc nhập quy cách khác.");return;}result=v;f.DialogResult=DialogResult.OK;};foot.Controls.Add(ok,1,0);foot.Controls.Add(cancel,2,0);showSummary();f.AcceptButton=ok;f.CancelButton=cancel;if(capturePath!=null){f.StartPosition=FormStartPosition.Manual;f.Location=Point.Empty;f.Show();c[0].Text="Nối nhanh";c[1].Text="VẬT TƯ KHÍ NÉN";c[2].Text="Nối nhanh";c[3].Text="Ren 17";c[4].Text="Cái";c[5].Text="Airtac";Application.DoEvents();using(var bmp=new Bitmap(f.ClientSize.Width,f.ClientSize.Height)){f.DrawToBitmap(bmp,new Rectangle(Point.Empty,bmp.Size));bmp.Save(capturePath,System.Drawing.Imaging.ImageFormat.Png);}f.Close();return null;}if(owner!=null)f.WindowState=FormWindowState.Maximized;return f.ShowDialog(owner)==DialogResult.OK?result:null;}}
 }
 
 
