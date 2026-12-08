@@ -301,6 +301,9 @@ class MainForm:Form {
  try{
  string p=PhotoShareConfig();
  if(File.Exists(p)){string configured=App.Read(p).Trim();if(Directory.Exists(configured))return configured;}
+#if MCE_WPF
+ if(!IsDemo&&liveAlias!=""&&SameV5PhotoSource()){string previous=Path.Combine(V5PhotoHome(),Path.GetFileName(p));if(File.Exists(previous)){string configured=App.Read(previous).Trim();if(Directory.Exists(configured))return configured;}}
+#endif
  }catch{}return "";
  }
  string SharedPhotoPath(string code){string root=SharedPhotoRoot();return root==""?"":Path.Combine(root,Path.GetFileName(PhotoPath(code)));}
@@ -492,12 +495,28 @@ class MainForm:Form {
  return pages.Values.Select(App.Obj).OrderBy(x=>Convert.ToInt32(App.Get(x,"index")??999)).Select(x=>App.Arr(App.Get(x,"imageinfo")).FirstOrDefault()).Select(App.Obj).Select(x=>App.Str(App.Get(x,"thumburl"))).Where(x=>x.StartsWith("https://upload.wikimedia.org/",StringComparison.OrdinalIgnoreCase)).Distinct().ToArray();}
  }
 
+
+#if MCE_WPF
+ string V5PhotoHome(){return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MCE","V5");}
+ bool SameV5PhotoSource(){try{var p=Path.Combine(V5PhotoHome(),"sheet-id.txt");return sheetId!=""&&File.Exists(p)&&File.ReadAllText(p).Trim()==sheetId;}catch{return false;}}
+ string WpfCachedPhoto(string code){
+  if(IsDemo||liveAlias==""||String.IsNullOrWhiteSpace(code))return "";
+  try{string local=PhotoPath(code);if(File.Exists(local))return local;string shared=SharedPhotoPath(code);if(shared!=""&&File.Exists(shared))return shared;if(SameV5PhotoSource()){string previous=Path.Combine(V5PhotoHome(),"material-images",Path.GetFileName(local));if(File.Exists(previous))return previous;}}catch{}return "";
+ }
+#endif
  void RefreshMaterialPhoto(string code){
  if(materialPhoto==null)return;
  photoChoose.Enabled=!IsDemo&&(liveRole=="admin"||liveRole=="kho")&&code!="";
- if(photoKey==code){if(code!=""&&!IsDemo){try{string shared=SharedPhotoPath(code);if(shared!=""&&File.Exists(shared)&&(!File.Exists(PhotoPath(code))||File.GetLastWriteTimeUtc(shared)>File.GetLastWriteTimeUtc(PhotoPath(code))))TrySharedPhoto(code);}catch{}}return;}photoKey=code;ShowPhoto(null,code==""?"Chọn vật tư":"Chưa có ảnh");if(code=="")return;
+ if(photoKey==code){if(code!=""&&!IsDemo){try{string shared=SharedPhotoPath(code);if(shared!=""&&File.Exists(shared)&&(!File.Exists(PhotoPath(code))||File.GetLastWriteTimeUtc(shared)>File.GetLastWriteTimeUtc(PhotoPath(code))))TrySharedPhoto(code);}catch{}if(materialPhoto.Image==null&&!busy){if(TryShowPhoto(PhotoPath(code),"Ảnh cục bộ / bộ nhớ đệm"))return;
+#if MCE_WPF
+ var prior=WpfCachedPhoto(code);if(prior!=""&&TryShowPhoto(prior,"Ảnh đã lưu / thư viện dùng chung"))return;
+#endif
+ if(photoV58)LoadOnlinePhoto(code,false);}}return;}photoKey=code;ShowPhoto(null,code==""?"Chọn vật tư":"Chưa có ảnh");if(code=="")return;
  if(TrySharedPhoto(code))return;
  if(TryShowPhoto(PhotoPath(code),"Ảnh cục bộ / bộ nhớ đệm"))return;
+ #if MCE_WPF
+ var previousPhoto=WpfCachedPhoto(code);if(previousPhoto!=""&&TryShowPhoto(previousPhoto,"Ảnh đã lưu / thư viện dùng chung")){if(photoV58&&!busy)LoadOnlinePhoto(code,false);return;}
+ #endif
  if(photoV58&&!busy){LoadOnlinePhoto(code,false);return;}
  foreach(var shared in PhotoPeers(code)){if(TryShowPhoto(PhotoPath(shared),"Ảnh chung tham khảo: "+shared))return;}
  LoadReferencePhoto(code);
@@ -947,6 +966,9 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
    if(imageRows.Count(x=>!x.Saved)+incoming.Length>300){MessageBox.Show("Tối đa 300 dòng nháp trong trang Xuất nhập. Xử lý bớt trước.");return;}
    if(incoming.Any(p=>imageRows.Any(q=>q.Source==p.Source&&q.Kind==p.Kind&&q.Project==p.Project))&&MessageBox.Show("Có dòng giống dữ liệu đã chuyển trước đó. Chỉ tiếp tục nếu đây là chứng từ khác.","MCE",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
    imageRows.AddRange(incoming);try{PersistDrafts();}catch(Exception ex){foreach(var row in incoming)imageRows.Remove(row);MessageBox.Show("Chưa lưu được danh sách nháp: "+ex.Message);return;}imageStaging.Clear();
+#if MCE_WPF
+   if(wpfHost!=null){wpfLegacy=true;wpfHost.Visible=false;wpfBack.Visible=true;wpfBack.BringToFront();}
+#endif
    CloseEmbeddedPage();history=true;title.Text="Lịch sử nhập xuất";group.Enabled=false;workspaceFilter="all";historyKind="all";search.Clear();Render();
    if(imageActive==null&&entryMaterial.Text.Trim()=="")FillImageDraft(incoming[0]);
    entryMessage.Text="Đã chuyển "+incoming.Length+" dòng nháp. Bổ sung mã ở đây; chưa ghi kho.";RefreshImageDrafts();
@@ -1025,7 +1047,7 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
  System.Drawing.Image wpfLastImage;
  byte[] wpfPhotoBytes;
  void InstallWpfHome(){
-  wpfHome=new MceV6.MainWorkspace(()=>stock.ToArray(),()=>tx.ToArray(),()=>machines,()=>new[]{liveAlias,liveRole,status.Text,busy?"busy":""},WpfNavigate,WpfSelect,WpfPhoto,MatchText);
+  wpfHome=new MceV6.MainWorkspace(()=>stock.ToArray(),()=>tx.ToArray(),()=>machines,()=>new[]{liveAlias,liveRole,status.Text,busy?"busy":""},WpfNavigate,WpfSelect,WpfPhoto,MatchText,WpfCachedPhoto);
   wpfHost=new System.Windows.Forms.Integration.ElementHost{Dock=DockStyle.Fill,Child=wpfHome};
   Controls.Add(wpfHost);wpfHost.BringToFront();
   wpfBack=new Button{Text="← Về giao diện MCE V6",Dock=DockStyle.Top,Height=35,BackColor=Color.FromArgb(0,139,100),ForeColor=Color.White,Visible=false};
@@ -1054,8 +1076,10 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
   if(p=="WPF:drive"){ConfigurePhotoShare();return;}
   if(p=="WPF:chat"){WorkspaceChat(false);return;}
   if(p=="WPF:ai"){OpenGeminiAssistant();return;}
+  if(p.StartsWith("WPF:ask:")){OpenGeminiAssistant();geminiAssistant.SubmitInline(p.Substring(8));return;}
   if(wpfHome.SetPage(p))return;
-  if(p=="WPF:historyedit"||p=="Nhập kho"||p=="Xuất kho"||p=="Nhập từ ảnh"){
+  if(p=="Nhập từ ảnh"){OpenImageEntry();return;}
+  if(p=="WPF:historyedit"||p=="Nhập kho"||p=="Xuất kho"){
    if(p!="WPF:historyedit"&&!InlineRole()){MessageBox.Show("Tài khoản chưa có quyền ghi kho.");return;}
    wpfLegacy=true;wpfHost.Visible=false;wpfBack.Visible=true;wpfBack.BringToFront();Nav(p=="WPF:historyedit"?"Lịch sử nhập xuất":p);return;
   }
@@ -1296,6 +1320,7 @@ class MultiAI : Form {
  public static bool AssistantSelfTest(){
   string a,t,b;return ParseAction("{\"action\":\"search_stock\",\"term\":\"taro M8\",\"answer\":\"\"}",out a,out t,out b)&&a=="search_stock"&&t=="taro M8"&&!ParseAction("{\"action\":\"delete\",\"term\":\"MCE-0001\"}",out a,out t,out b)&&!ParseAction("{\"action\":\"print\",\"script\":\"cmd\"}",out a,out t,out b);
  }
+ public async void SubmitInline(string text){if(!send.Enabled)return;question.Text=text;await Ask();}
  async Task Ask(){
   string input=question.Text.Trim();if(input==""||!send.Enabled)return;string choice=mode.Text;
   string[] names=choice=="Auto"?new[]{"Gemini","Groq"}:new[]{choice};string[] keys={gem.Text.Trim(),groq.Text.Trim()};string[] models={gm.Text.Trim(),gr.Text.Trim()};string[] providers={"Gemini","Groq"};
