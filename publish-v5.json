@@ -1,5 +1,5 @@
 {
-  "version": "5.8.8",
+  "version": "5.8.9",
   "source_mode": "files",
-  "notes": "Selective voucher printing: date, transaction type, project and material filters, row checkboxes, print preview, printer/PDF, selected CSV, existing CSV retained."
+  "notes": "MCE supplied A4 portrait receipt and issue voucher: letterhead, actual logo, editable document metadata, five-column table, two signature areas and separate receipt/issue selection."
 }
