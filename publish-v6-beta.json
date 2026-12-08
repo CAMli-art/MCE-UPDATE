@@ -1,5 +1,5 @@
 {
-  "version": "6.0.7",
+  "version": "6.0.8",
   "display_version": "V12.2026",
-  "notes": "Improve update diagnostics, allow checking version before draft guard, offer safe encrypted draft save and prevent sync during restart; regression checks for read-only, busy and unsaved states."
+  "notes": "Display product version and installed technical build on login and title bar, with actual Windows login screenshot validation."
 }
