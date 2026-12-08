@@ -574,8 +574,25 @@ class MainForm:Form {
 
 
 #if MCE_WPF
+
+ bool EntryHasPendingUpdateData(){return imageActive!=null||(entryMaterial!=null&&(entryMaterial.Text.Trim()!=""||entryCode.Text.Trim()!=""||entrySpec.Text.Trim()!=""||entryNote.Text.Trim()!=""||(entryQty.Text.Trim()!=""&&entryQty.Text.Trim()!="1")));}
+ string UpdateBlockReason(){
+  if(busy||entrySaving)return "Đang đồng bộ hoặc ghi dữ liệu lên kho. Không tắt ứng dụng trong lúc này; thử lại sau khi thanh trạng thái báo đã đồng bộ.";
+  if(inlinePrompt||grid.IsCurrentCellInEditMode)return "Đang sửa một ô giao dịch. Nhấn Enter để xác nhận hoặc Esc để hủy chỉnh sửa ô.";
+  int staged=imageStaging.Count(r=>!r.Saved);if(staged>0)return "Có "+staged+" dòng ảnh chưa chuyển sang trang Xuất nhập. Mở Nhập từ ảnh và chuyển các dòng cần giữ sang Xuất nhập trước khi cập nhật.";
+  if(EntryHasPendingUpdateData())return "Có thông tin giao dịch chưa lưu trên form nhập/xuất.";
+  return "";
+ }
+ bool PrepareBetaUpdate(bool manual){
+  string reason=UpdateBlockReason();if(reason=="")return true;if(!manual)return false;
+  if(!busy&&!entrySaving&&!inlinePrompt&&!grid.IsCurrentCellInEditMode&&!imageStaging.Any(r=>!r.Saved)&&EntryHasPendingUpdateData()&&InlineRole()){
+   if(MessageBox.Show(this,reason+"\n\nLưu giao dịch đang nhập thành bản nháp trên máy rồi tiếp tục cập nhật? Không ghi kho, không thay đổi tồn kho.","MCE Update",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes){SaveEntryDraft();if(UpdateBlockReason()=="")return true;MessageBox.Show(this,"Chưa thể lưu hết nội dung. Kiểm tra form nhập/xuất trước khi cập nhật.","MCE Update");}return false;
+  }
+  MessageBox.Show(this,reason,"MCE Update");return false;
+ }
  async Task CheckBetaUpdate(bool manual){
-  if(checkingUpdate||busy||inlinePrompt||grid.IsCurrentCellInEditMode||imageStaging.Any(r=>!r.Saved)||imageActive!=null||entryMaterial!=null&&entryMaterial.Text.Trim()!=""){if(manual)MessageBox.Show("Hoàn tất đồng bộ hoặc lưu nháp trước khi cập nhật.");return;}
+  if(checkingUpdate){if(manual)MessageBox.Show(this,"Đang kiểm tra phiên bản. Kết quả sẽ hiển thị sau khi kiểm tra xong.","MCE Update");return;}
+  if(IsDisposed||(!manual&&UpdateBlockReason()!=""))return;
   checkingUpdate=true;
   try{
    string dir=AppDomain.CurrentDomain.BaseDirectory,launcher=Path.Combine(dir,"MCE.BetaUpdater.exe");
@@ -585,9 +602,10 @@ class MainForm:Form {
    Version v;if(!Version.TryParse(App.Str(App.Get(remote,"version")),out v)||v.Major!=6)throw new Exception("Kênh phiên bản không hợp lệ.");
    if(v<=local){if(manual)MessageBox.Show("Đang sử dụng MCE V12.2026, bản "+local);return;}
    if(File.Exists(Path.Combine(dir,"rollback-block.txt"))&&File.ReadAllText(Path.Combine(dir,"rollback-block.txt")).Trim()==v.ToString()){if(manual)MessageBox.Show("Phiên bản này đã bị khôi phục, chờ bản mới hơn.");return;}
-   if(IsDisposed||busy||inlinePrompt||grid.IsCurrentCellInEditMode||imageStaging.Any(r=>!r.Saved)||imageActive!=null||entryMaterial!=null&&entryMaterial.Text.Trim()!="")return;
+   if(IsDisposed)return;
+   if(!PrepareBetaUpdate(manual))return;
    if(!manual&&Form.ActiveForm!=this)return;
-   if(MessageBox.Show(this,"Có MCE V12.2026 (bản "+v+"). Cập nhật và mở lại ngay?","MCE Update",MessageBoxButtons.YesNo)==DialogResult.Yes){Process.Start(new ProcessStartInfo(launcher,"--wait "+Process.GetCurrentProcess().Id){WorkingDirectory=dir,UseShellExecute=true});Close();}
+   if(MessageBox.Show(this,"Có MCE V12.2026 (bản "+v+"). Cập nhật và mở lại ngay?","MCE Update",MessageBoxButtons.YesNo)==DialogResult.Yes){if(!PrepareBetaUpdate(manual))return;timer.Stop();updateTimer.Stop();try{Process.Start(new ProcessStartInfo(launcher,"--wait "+Process.GetCurrentProcess().Id){WorkingDirectory=dir,UseShellExecute=true});Close();if(!IsDisposed){timer.Start();updateTimer.Start();}}catch{if(!IsDisposed){timer.Start();updateTimer.Start();}throw;}}
   }catch(Exception ex){MceSafety.Log("v6-update-check",ex);if(manual)MessageBox.Show("Không kiểm tra được bản mới: "+ex.Message);}finally{checkingUpdate=false;}
  }
 #endif
