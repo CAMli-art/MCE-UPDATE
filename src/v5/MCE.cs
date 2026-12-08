@@ -20,7 +20,7 @@ static class App {
 #endif
  public static string VersionLabel {get{
 #if MCE_WPF
- try{var v=App.Str(App.Get(App.Obj(Json.DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json"),Encoding.UTF8))),"version"));Version parsed;if(Version.TryParse(v,out parsed)&&parsed.Major==6)return parsed>=new Version(6,0,4)?"V12.2026":"V"+v+" BETA";}catch{}return "V12.2026";
+ try{var v=App.Str(App.Get(App.Obj(Json.DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json"),Encoding.UTF8))),"version"));Version parsed;if(Version.TryParse(v,out parsed)&&parsed.Major==6)return parsed>=new Version(6,0,5)?"V12.2026.1":parsed>=new Version(6,0,4)?"V12.2026":"V"+v+" BETA";}catch{}return "V12.2026";
 #else
  try{var v=App.Str(App.Get(App.Obj(Json.DeserializeObject(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json"),Encoding.UTF8))),"version"));Version parsed;if(Version.TryParse(v,out parsed)&&parsed>=new Version(5,7,5)&&parsed.Major==5)return "V"+v;}catch{}return "V5.8.1";
 #endif
@@ -608,7 +608,7 @@ class MainForm:Form {
  }
  void Nav(string p){if(inlinePrompt)return;
 #if MCE_WPF
- if(wpfHome!=null&&!wpfLegacy&&wpfHome.SetPage(p))return;
+ if(wpfHome!=null&&new[]{"Dashboard","Danh mục và tồn kho","Danh mục vật tư","Danh mục máy móc","Lịch sử nhập xuất"}.Contains(p)&&!wpfRouting){if(!ReturnWpf())return;wpfHome.SetPage(p);return;}
  if(p=="Cập nhật phiên bản"){CheckBetaUpdate(true);return;}
 #endif
 if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){DashboardReport();return;}if(p=="Danh mục máy móc"){MachinesReport();return;}if(p=="Nhập từ ảnh"){OpenImageEntry();return;}if(p=="Chuyển vị trí"){TransferLocation();return;}if(p=="Tồn theo vị trí"){LocationReport();return;}if(p=="Quét mã"){ScanCode();return;}if(p=="Kiểm kê / đối soát"){StockAudit();return;}if(p=="BOQ / mua hàng"){BoqReport();return;}if(IsAdminMenu(p)&&!VerifiedAdmin()){MessageBox.Show("Chỉ quản trị viên đã xác thực được sử dụng chức năng này.");return;}if(IsDemo&&p!="Danh mục và tồn kho"&&p!="Danh mục vật tư"&&p!="Lịch sử nhập xuất"&&p!="Xuất CSV"&&p!="Cập nhật phiên bản"&&p!="Đăng xuất"){MessageBox.Show("Chế độ DEMO. Hãy đăng xuất và chọn Đăng nhập Google để dùng kho thật.");return;}if(p=="Danh mục và tồn kho"||p=="Danh mục vật tư"||p=="Lịch sử nhập xuất"){CloseEmbeddedPage();history=p.StartsWith("Lịch");title.Text=p=="Danh mục và tồn kho"?"Tra cứu vật tư":p;workspaceFilter="all";group.Enabled=!history;Render();}else if(p=="Nhập kho")DoTransaction("NHẬP");else if(p=="Xuất kho")DoTransaction("XUẤT");else if(p=="Thêm vật tư")AddMaterial();else if(p=="Sửa giao dịch")EditTransaction();else if(p=="Quản lý tài khoản")ManageUsers();else if(p=="Cấu hình dịch vụ")ConfigureBackend();else if(p=="Đồng bộ Google")SyncNow();else if(p=="Cấu hình Google"){if(busy)return;using(var dlg=new OpenFileDialog{Filter="OAuth Desktop JSON|*.json"}){if(dlg.ShowDialog()!=DialogResult.OK)return;try{var c=App.Obj(App.Get(App.Obj(App.Json.DeserializeObject(App.Read(dlg.FileName))),"installed"));if(App.Str(App.Get(c,"client_id"))=="")throw new Exception("Không phải OAuth Desktop JSON");App.Save(Path.Combine(App.Home,"credentials.json"),App.Read(dlg.FileName));google.Reset();Sync(true);}catch(Exception ex){MessageBox.Show(ex.Message);}}}else if(p=="Xuất CSV")Export();else if(p=="Cập nhật phiên bản"){if(busy){MessageBox.Show("Đang xử lý dữ liệu, vui lòng thử lại.");return;}if(imageStaging.Any(r=>!r.Saved)||imageActive!=null||entryMaterial!=null&&entryMaterial.Text.Trim()!=""){MessageBox.Show("Lưu nháp hoặc xóa nội dung đang nhập trước khi cập nhật.");return;}string launcher=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"MCE.exe");if(!File.Exists(launcher)){MessageBox.Show("Chưa có bộ khởi động MCE.exe.");return;}Process.Start(launcher,"--wait "+Process.GetCurrentProcess().Id.ToString(CultureInfo.InvariantCulture));Close();}else {if(busy)return;if((imageStaging.Any(r=>!r.Saved)||imageActive!=null||entryMaterial!=null&&entryMaterial.Text.Trim()!="")&&MessageBox.Show("Đăng xuất sẽ mất chỉnh sửa chưa lưu. Các phiếu nháp đã lưu vẫn được giữ. Tiếp tục?","MCE",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;imageRows.Clear();imageStaging.Clear();if(!IsDemo)google.Reset();Close();}}
@@ -1049,17 +1049,47 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
  MceV6.MainWorkspace wpfHome;
  System.Windows.Forms.Integration.ElementHost wpfHost;
  Button wpfBack;
- bool wpfLegacy;
+ bool wpfLegacy,wpfRouting;
+ bool ReturnWpf(){if(inlinePrompt||grid.IsCurrentCellInEditMode||imageActive!=null||entryMaterial!=null&&entryMaterial.Text.Trim()!=""){MessageBox.Show("Hoàn tất hoặc lưu nháp giao dịch trước khi chuyển trang.");return false;}wpfLegacy=false;wpfBack.Visible=false;wpfHost.Visible=true;wpfHost.BringToFront();wpfHome.Update();return true;}
  System.Drawing.Image wpfLastImage;
  byte[] wpfPhotoBytes;
  void InstallWpfHome(){
-  wpfHome=new MceV6.MainWorkspace(()=>stock.ToArray(),()=>tx.ToArray(),()=>machines,()=>new[]{liveAlias,liveRole,status.Text,busy?"busy":""},WpfNavigate,WpfSelect,WpfPhoto,MatchText,WpfCachedPhoto);
+  wpfHome=new MceV6.MainWorkspace(()=>stock.ToArray(),()=>tx.ToArray(),()=>machines,()=>new[]{liveAlias,liveRole,status.Text,busy?"busy":""},WpfNavigate,WpfSelect,WpfPhoto,MatchText,WpfCachedPhoto,MachinePhotoPath);
   wpfHost=new System.Windows.Forms.Integration.ElementHost{Dock=DockStyle.Fill,Child=wpfHome};
   Controls.Add(wpfHost);wpfHost.BringToFront();
   wpfBack=new Button{Text="← MCE V6",Anchor=AnchorStyles.Top|AnchorStyles.Right,Width=110,Height=30,Left=Math.Max(0,ClientSize.Width-116),Top=4,BackColor=Color.FromArgb(0,139,100),ForeColor=Color.White,Visible=false};
-  wpfBack.Click+=(a,b)=>{if(inlinePrompt||grid.IsCurrentCellInEditMode){MessageBox.Show("Hoàn tất sửa giao dịch trước.");return;}wpfLegacy=false;wpfBack.Visible=false;wpfHost.Visible=true;wpfHost.BringToFront();wpfHome.Update();};
-  Controls.Add(wpfBack);
+  wpfBack.Click+=(a,b)=>ReturnWpf();
+  Controls.Add(wpfBack);Shown+=(a,b)=>{if(!wpfLegacy){wpfHost.Visible=true;wpfHost.BringToFront();}};
  }
+
+ string MachinePhotoPath(string code){if(String.IsNullOrWhiteSpace(code)||!code.StartsWith("MCE-MM-",StringComparison.OrdinalIgnoreCase))return "";return Path.Combine(App.Home,"machine-images",Path.GetFileName(PhotoPath(code)));}
+ readonly HashSet<string> machinePhotoBusy=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+ readonly Dictionary<string,DateTime> machinePhotoAttempts=new Dictionary<string,DateTime>(StringComparer.OrdinalIgnoreCase);
+ void MachineChoosePhoto(string code){
+  if(!CanWrite())return;string path=MachinePhotoPath(code);if(path=="")return;
+  using(var d=new OpenFileDialog{Filter="Ảnh JPG / PNG|*.jpg;*.jpeg;*.png;*.bmp"})if(d.ShowDialog(this)==DialogResult.OK)try{using(var b=ReadPhoto(d.FileName))StorePhoto(b,path);wpfHome.RefreshImages();}catch(Exception e){MessageBox.Show(e.Message);}
+ }
+ async void MachineFindPhoto(string code,bool manual){
+  if(IsDemo||liveAlias==""||busy)return;
+  var r=machines.FirstOrDefault(x=>x.Length>=20&&x[1]==code);string path=MachinePhotoPath(code);if(r==null||path=="")return;
+  if(!manual&&File.Exists(path))return;DateTime t;if(!manual&&machinePhotoAttempts.TryGetValue(code,out t)&&DateTime.UtcNow-t<TimeSpan.FromMinutes(10))return;
+  if(!machinePhotoBusy.Add(code))return;machinePhotoAttempts[code]=DateTime.UtcNow;
+  string query=String.Join(" ",new[]{r[4],r[5],r[2]}.Where(x=>!String.IsNullOrWhiteSpace(x)));
+  try{
+   string url=r[16].Trim();Uri u;bool link=Uri.TryCreate(url,UriKind.Absolute,out u)&&u.Scheme=="https"&&(u.Host=="drive.google.com"||u.Host=="lh3.googleusercontent.com"||u.Host=="upload.wikimedia.org"||u.Host=="i.imgur.com");
+   if(link&&u.Host=="drive.google.com"){var match=System.Text.RegularExpressions.Regex.Match(u.AbsolutePath,@"/file/d/([A-Za-z0-9_-]+)");if(match.Success)url="https://drive.google.com/uc?export=download&id="+match.Groups[1].Value;else link=false;}
+   if(link){try{await Task.Run(()=>{using(var ms=new MemoryStream(DownloadPhoto(url)))using(var b=DecodePhoto(ms))StorePhoto(b,path);});if(!IsDisposed)wpfHome.RefreshImages();return;}catch(Exception ex){MceSafety.Log("machine-photo-link",ex);}}
+   // Use exact model words in Commons filenames, never assign a generic picture as verified.
+   if(r[4].Trim()!=""&&r[5].Trim()!=""){
+    string model=r[5].Trim();string brand=r[4].Trim();string result=await Task.Run(()=>{using(var wc=new TimedClient()){wc.Encoding=Encoding.UTF8;wc.Headers[HttpRequestHeader.UserAgent]="MCE-Workspace/12.2026 (machine photo lookup)";return wc.DownloadString("https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrlimit=8&gsrsearch="+Uri.EscapeDataString(brand+" "+model)+"&prop=imageinfo&iiprop=url&iiurlwidth=640&format=json");}});
+    var q=App.Obj(App.Get(App.Obj(App.Json.DeserializeObject(result)),"query"));var pages=App.Obj(App.Get(q,"pages"));string found="";
+    foreach(var item in pages.Values){var p=App.Obj(item);string name=App.Str(App.Get(p,"title"));if(name.IndexOf(brand,StringComparison.OrdinalIgnoreCase)<0||name.IndexOf(model,StringComparison.OrdinalIgnoreCase)<0)continue;var list=App.Get(p,"imageinfo") as object[];if(list==null||list.Length==0)continue;var linkUrl=App.Str(App.Get(App.Obj(list[0]),"thumburl"));Uri test;if(Uri.TryCreate(linkUrl,UriKind.Absolute,out test)&&test.Scheme=="https"&&test.Host=="upload.wikimedia.org"){found=linkUrl;break;}}
+    if(found!=""){string source=found;await Task.Run(()=>{using(var ms=new MemoryStream(DownloadPhoto(source)))using(var b=DecodePhoto(ms))StorePhoto(b,path+".reference.jpg");});if(!IsDisposed)wpfHome.RefreshImages();return;}
+   }
+   if(manual&&!IsDisposed){if(MessageBox.Show("Chưa tìm thấy ảnh khớp hãng và model. Mở tìm kiếm ảnh để chọn thủ công?","MCE",MessageBoxButtons.YesNo)==DialogResult.Yes)Process.Start(new ProcessStartInfo("https://www.google.com/search?tbm=isch&q="+Uri.EscapeDataString(query)){UseShellExecute=true});}
+  }catch(Exception e){MceSafety.Log("machine-photo-search",e);if(manual&&!IsDisposed)MessageBox.Show("Chưa tải được ảnh. Có thể chọn ảnh từ máy.");}finally{machinePhotoBusy.Remove(code);}
+ }
+
  void WpfSelect(string code){if(code==null)return;RefreshMaterialPhoto(code);}
  byte[] WpfPhoto(){var bmp=materialPhoto==null?null:materialPhoto.Image;if(!Object.ReferenceEquals(bmp,wpfLastImage)){wpfLastImage=bmp;wpfPhotoBytes=null;if(bmp!=null)try{using(var ms=new MemoryStream()){bmp.Save(ms,System.Drawing.Imaging.ImageFormat.Png);wpfPhotoBytes=ms.ToArray();}}catch{}}return wpfPhotoBytes;}
 
@@ -1077,6 +1107,9 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
  }
  void WpfNavigate(string p){
   if(p=="Đồng bộ ngay"){SyncNow();return;}
+  if(p.StartsWith("WPF:machine-photo:")){MachineChoosePhoto(p.Substring(18));return;}
+  if(p.StartsWith("WPF:machine-online:")){MachineFindPhoto(p.Substring(19),true);return;}
+  if(p.StartsWith("WPF:machine-auto:")){MachineFindPhoto(p.Substring(17),false);return;}
   if(p=="WPF:photo"){ChooseMaterialPhoto();return;}
   if(p=="WPF:online"){LoadOnlinePhoto(photoKey,true);return;}
   if(p=="WPF:drive"){ConfigurePhotoShare();return;}
@@ -1087,7 +1120,7 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
   if(p=="Nhập từ ảnh"){OpenImageEntry();return;}
   if(p=="WPF:historyedit"||p=="Nhập kho"||p=="Xuất kho"||p=="BOQ / mua hàng"||p=="Kiểm kê / đối soát"){
    if((p=="Nhập kho"||p=="Xuất kho")&&!InlineRole()){MessageBox.Show("Tài khoản chưa có quyền ghi kho.");return;}
-   wpfLegacy=true;wpfHost.Visible=false;wpfBack.Visible=true;wpfBack.BringToFront();Nav(p=="WPF:historyedit"?"Lịch sử nhập xuất":p);return;
+   wpfLegacy=true;wpfHost.Visible=false;wpfBack.Visible=true;wpfBack.BringToFront();wpfRouting=true;try{Nav(p=="WPF:historyedit"?"Lịch sử nhập xuất":p);}finally{wpfRouting=false;}return;
   }
   Nav(p);if(!IsDisposed&&wpfHome!=null)wpfHome.Update();
  }
