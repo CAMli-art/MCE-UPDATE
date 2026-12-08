@@ -1,5 +1,5 @@
 {
-  "version": "6.0.5",
+  "version": "6.0.6",
   "display_version": "V12.2026",
-  "notes": "Repair legacy-to-WPF navigation; WPF equipment catalog with photo lookup, brand filter, real counts and details; enlarge entry forms; recognition summary; Windows navigation and machine preview validation."
+  "notes": "Fix compact WPF name column and preserve thumbnail; assert minimum name column width in screenshot validation; retains all 6.0.5 changes."
 }
