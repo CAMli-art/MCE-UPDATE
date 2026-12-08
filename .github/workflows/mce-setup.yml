@@ -1,4 +1,4 @@
-name: MCE employee installer
+name: MCE V5 - retired installer
 on:
   push:
     branches: [main]
@@ -8,6 +8,7 @@ permissions:
   contents: read
 jobs:
   setup:
+    if: ${{ false }}
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
