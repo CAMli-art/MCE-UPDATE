@@ -23,7 +23,7 @@ static class App {
  public static string At(object[] a,int i){return i<a.Length?Str(a[i]):"";}
  public static string Read(string p){return File.ReadAllText(p,Encoding.UTF8);}
  public static void Save(string p,string t){string tmp=p+".tmp";File.WriteAllText(tmp,t,Encoding.UTF8);if(File.Exists(p))File.Replace(tmp,p,null);else File.Move(tmp,p);}
- [STAThread] static void Main(string[] args){if(args.Contains("--ui-preview")){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);try{MainForm.CapturePreview(args.Last());}catch(Exception e){File.WriteAllText(args.Last()+".error.txt",e.ToString());Environment.Exit(3);}return;}if(args.Contains("--image-preview")){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);try{ImageEntry.CapturePreview(args.Last());}catch(Exception ex){File.WriteAllText(args.Last()+".error.txt",ex.ToString());Environment.Exit(3);}return;}if(args.Contains("--ocr-smoke")){Environment.Exit(ImageEntry.OcrSelfTest()?0:4);return;}if(args.Contains("--self-test")){if(!MaterialPicker.SelfTest()||!MainForm.PhotoSelfTest()||!MceSafety.SelfTest()||!MainForm.MachineSelfTest()||!ImageEntry.SelfTest()||!MainForm.EntryMatchSelfTest()||!MainForm.PrintVoucherSelfTest())Environment.Exit(2);return;}Directory.CreateDirectory(Home);ServicePointManager.SecurityProtocol=(SecurityProtocolType)3072;Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.ThreadException+=(sender,e)=>{MceSafety.Log("ui-error",e.Exception);MessageBox.Show("MCE gặp lỗi. Xem Chẩn đoán hệ thống.","MCE");};AppDomain.CurrentDomain.UnhandledException+=(sender,e)=>MceSafety.Log("fatal-error",e.ExceptionObject as Exception);using(var login=new Login()){if(login.ShowDialog()!=DialogResult.OK)return;Application.Run(new MainForm(login.User));}}
+ [STAThread] static void Main(string[] args){if(args.Contains("--wpf-preview")){try{MainForm.CaptureWpfVoucher(args.Last());}catch(Exception e){File.WriteAllText(args.Last()+".error.txt",e.ToString());Environment.Exit(3);}return;}if(args.Contains("--ui-preview")){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);try{MainForm.CapturePreview(args.Last());}catch(Exception e){File.WriteAllText(args.Last()+".error.txt",e.ToString());Environment.Exit(3);}return;}if(args.Contains("--image-preview")){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);try{ImageEntry.CapturePreview(args.Last());}catch(Exception ex){File.WriteAllText(args.Last()+".error.txt",ex.ToString());Environment.Exit(3);}return;}if(args.Contains("--ocr-smoke")){Environment.Exit(ImageEntry.OcrSelfTest()?0:4);return;}if(args.Contains("--self-test")){if(!MaterialPicker.SelfTest()||!MainForm.PhotoSelfTest()||!MceSafety.SelfTest()||!MainForm.MachineSelfTest()||!ImageEntry.SelfTest()||!MainForm.EntryMatchSelfTest()||!MainForm.PrintVoucherSelfTest())Environment.Exit(2);return;}Directory.CreateDirectory(Home);ServicePointManager.SecurityProtocol=(SecurityProtocolType)3072;Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.ThreadException+=(sender,e)=>{MceSafety.Log("ui-error",e.Exception);MessageBox.Show("MCE gặp lỗi. Xem Chẩn đoán hệ thống.","MCE");};AppDomain.CurrentDomain.UnhandledException+=(sender,e)=>MceSafety.Log("fatal-error",e.ExceptionObject as Exception);using(var login=new Login()){if(login.ShowDialog()!=DialogResult.OK)return;Application.Run(new MainForm(login.User));}}
 }
 class Login:Form {
  public string User; TextBox u=new TextBox(),p=new TextBox();
@@ -959,7 +959,19 @@ class MainForm:Form {
   var d=new DateTime(2026,12,8);
   return VoucherMatch(r,false,d,d,"XUẤT","Xưởng","MCE-0001")&&!VoucherMatch(r,false,d.AddDays(-1),d.AddDays(-1),"","","")&&!VoucherMatch(r,false,d,d,"NHẬP","","")&&!VoucherMatch(r,false,d,d,"","Khác","")&&VoucherMatch(r,true,d,d,"","","Ren 21")&&!VoucherMatch(r,true,d,d,"","","MCE-9999");
  }
+ public static void CaptureWpfVoucher(string path){
+#if MCE_WPF
+ MceV6.VoucherWorkspace.Capture(path,VoucherLogo,VoucherMatch);
+#else
+ throw new NotSupportedException("WPF build required");
+#endif
+ }
  void Export(){
+#if MCE_WPF
+ if(busy||grid.IsCurrentCellInEditMode){MessageBox.Show("Hoàn tất đồng bộ hoặc chỉnh sửa trước khi in phiếu.");return;}
+ string next=MceV6.VoucherWorkspace.Open(tx.ToArray(),liveAlias,liveRole,VoucherLogo,VoucherMatch,ExportCurrent);if(next!="")Nav(next);return;
+#else
+
   if(busy||grid.IsCurrentCellInEditMode){MessageBox.Show("Hoàn tất đồng bộ hoặc chỉnh sửa trước khi in phiếu.");return;}
   var source=tx.Where(r=>r!=null&&r.Length>=13).Select(r=>(string[])r.Clone()).ToArray();
   string snapshot=status.Text;
@@ -999,6 +1011,7 @@ class MainForm:Form {
    layout.Controls.Add(heading,0,0);layout.Controls.Add(filters,0,1);layout.Controls.Add(g,0,2);layout.Controls.Add(bottom,0,3);f.Controls.Add(layout);
    refresh();f.ShowDialog(this);
   }
+#endif
  }
 
  const string VoucherLogo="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";
