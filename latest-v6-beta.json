@@ -1,0 +1,10 @@
+{
+  "commit": "9c72e2c98c4eeb8b22f4388ad476aa6d2881abee",
+  "updater_sha256": "ae84a1b6eb301ce76faf5ec6c3af9b5358d7d090808c423213c34dc8879ea8e8",
+  "files": {
+    "channel.json": "519a147e12c7a3a4fafed88621482c60a41c31df24927af3dca967c8a63847a8",
+    "MCE.Client.exe": "b564b352d5054c6e798111ba14eb0419545d8cc2f6ca6d63e8e7066d46acb602"
+  },
+  "notes": "Isolated beta; compilation and basic Windows checks passed",
+  "version": "6.0.1"
+}
