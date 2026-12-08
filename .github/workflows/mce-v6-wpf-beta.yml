@@ -19,14 +19,16 @@ jobs:
           $framework = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
           $csc = Join-Path $framework 'csc.exe'
           $refs = @('System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Web.Extensions.dll','System.Security.dll','System.Xaml.dll','WindowsBase.dll','PresentationCore.dll','PresentationFramework.dll','ReachFramework.dll','System.Printing.dll')
-          $argsList = @('/nologo','/target:winexe','/optimize+','/codepage:65001','/define:MCE_WPF','/out:beta-out/MCE.Client.exe','/resource:src/v6/VoucherWindow.xaml,MceV6.VoucherWindow.xaml')
+          $output = Join-Path (Get-Location).Path 'beta-out\MCE.Client.exe'
+          $resource = (Resolve-Path src/v6/VoucherWindow.xaml).Path
+          $argsList = @('/nologo','/target:winexe','/optimize+','/codepage:65001','/define:MCE_WPF',"/out:$output","/resource:$resource,MceV6.VoucherWindow.xaml")
           foreach ($name in $refs) {
             $p = Join-Path $framework $name
             if (!(Test-Path $p)) { $p = Join-Path "$framework\WPF" $name }
             if (!(Test-Path $p)) { throw "Missing framework reference $name" }
             $argsList += "/r:$p"
           }
-          $argsList += @('src/v5/MCE.cs','src/v5/Backend.cs','src/v6/VoucherWorkspace.cs')
+          $argsList += @('src/v5/MCE.cs','src/v5/Backend.cs','src/v6/VoucherWorkspace.cs' | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
           & $csc @argsList
           if ($LASTEXITCODE -ne 0) { throw 'WPF compilation failed' }
           '{"version":"5.8.9","sync_seconds":300}' | Set-Content beta-out/channel.json -Encoding utf8NoBOM
