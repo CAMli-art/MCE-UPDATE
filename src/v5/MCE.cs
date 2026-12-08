@@ -1157,6 +1157,11 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
    if(f.wpfHost==null||!f.wpfHost.Visible)throw new Exception("WPF main shell not visible");
    f.wpfLegacy=true;f.wpfHost.Visible=false;f.wpfBack.Visible=true;f.Nav("Danh mục và tồn kho");if(f.wpfLegacy||!f.wpfHost.Visible||f.wpfBack.Visible)throw new Exception("Legacy navigation did not restore WPF");
    f.wpfHome.Capture(path);
+   if(f.UpdateBlockReason()!="")throw new Exception("Read-only WPF lookup falsely blocked update: "+f.UpdateBlockReason());
+   f.busy=true;if(!f.UpdateBlockReason().Contains("đồng bộ"))throw new Exception("Busy update protection missing");f.busy=false;
+   f.entryMaterial.Text="DEMO pending";if(!f.UpdateBlockReason().Contains("chưa lưu"))throw new Exception("Pending entry update protection missing");f.ResetEntry();
+   f.imageStaging.Add(new ImageEntry.Row{Source="DEMO stage"});if(!f.UpdateBlockReason().Contains("dòng ảnh"))throw new Exception("Staging update protection missing");f.imageStaging.Clear();
+   if(f.UpdateBlockReason()!="")throw new Exception("Cleared form still blocks update");
    f.machines=new[]{new[]{"1","MCE-MM-DEMO1","Máy chấn mẫu","Thiết bị định hình","DEMO","RG 80","","80T","Cái","1","Xưởng","","","","","","","","",""},new[]{"2","MCE-MM-DEMO2","Máy nén khí mẫu","Hạ tầng","DEMO","ZV11-SR","","11 kW","Cái","1","Xưởng","","","","","","","","",""}};
    f.wpfHome.Update();f.Nav("Danh mục máy móc");f.wpfHome.UpdateLayout();Application.DoEvents();if(f.wpfLegacy||!f.wpfHost.Visible)throw new Exception("Machine catalog did not open in WPF");
    f.wpfHome.Capture(Path.Combine(Path.GetDirectoryName(path),"WPF-machines-preview.png"));f.Close();
