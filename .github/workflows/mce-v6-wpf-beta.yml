@@ -70,6 +70,18 @@ jobs:
             if (Test-Path "$file.error.txt") { Get-Content "$file.error.txt" }
             throw 'Main preview failed'
           }
+      - name: Capture login and verify installed version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path beta-out/MCE.Client.exe).Path
+          $file = Join-Path (Get-Location).Path 'beta-out/login-preview.png'
+          $p = Start-Process -FilePath $exe -ArgumentList ('--login-preview "' + $file + '"') -PassThru
+          if (!$p.WaitForExit(45000)) { $p.Kill(); throw 'Login preview timeout' }
+          if ($p.ExitCode -ne 0 -or !(Test-Path $file)) {
+            if (Test-Path "$file.error.txt") { Get-Content "$file.error.txt" }
+            throw 'Login version preview failed'
+          }
       - name: Capture actual image and material forms
         shell: pwsh
         run: |
