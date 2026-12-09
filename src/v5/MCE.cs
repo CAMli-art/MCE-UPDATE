@@ -41,7 +41,13 @@ static class App {
 #endif
  if(args.Contains("--login-preview")){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);try{Login.CapturePreview(args.Last());}catch(Exception e){File.WriteAllText(args.Last()+".error.txt",e.ToString());Environment.Exit(3);}return;}
  if(args.Contains("--wpf-home-preview")){try{MainForm.CaptureWpfHome(args.Last());}catch(Exception e){File.WriteAllText(args.Last()+".error.txt",e.ToString());Environment.Exit(3);}return;}
- if(args.Contains("--wpf-preview")){try{MainForm.CaptureWpfVoucher(args.Last());}catch(Exception e){File.WriteAllText(args.Last()+".error.txt",e.ToString());Environment.Exit(3);}return;}if(args.Contains("--ui-preview")){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);try{MainForm.CapturePreview(args.Last());}catch(Exception e){File.WriteAllText(args.Last()+".error.txt",e.ToString());Environment.Exit(3);}return;}if(args.Contains("--material-preview")){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);try{MaterialPicker.Ask(null,new List<string[]>{new[]{"DEMO-1","Nối nhanh","Ren 21","VẬT TƯ KHÍ NÉN","Nối nhanh","Cái","Airtac"}},null,args.Last());}catch(Exception ex){File.WriteAllText(args.Last()+".error.txt",ex.ToString());Environment.Exit(3);}return;}if(args.Contains("--image-preview")){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);try{
+ if(args.Contains("--wpf-preview")){try{MainForm.CaptureWpfVoucher(args.Last());}catch(Exception e){File.WriteAllText(args.Last()+".error.txt",e.ToString());Environment.Exit(3);}return;}if(args.Contains("--ui-preview")){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);try{MainForm.CapturePreview(args.Last());}catch(Exception e){File.WriteAllText(args.Last()+".error.txt",e.ToString());Environment.Exit(3);}return;}if(args.Contains("--material-preview")){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);try{
+#if MCE_WPF
+ MainForm.CaptureWpfMaterial(args.Last());
+#else
+ MaterialPicker.Ask(null,new List<string[]>{new[]{"DEMO-1","Nối nhanh","Ren 21","VẬT TƯ KHÍ NÉN","Nối nhanh","Cái","Airtac"}},null,args.Last());
+#endif
+ }catch(Exception ex){File.WriteAllText(args.Last()+".error.txt",ex.ToString());Environment.Exit(3);}return;}if(args.Contains("--image-preview")){Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);try{
 #if MCE_WPF
  MainForm.CaptureWpfIntake(args.Last());
 #else
@@ -583,6 +589,7 @@ class MainForm:Form {
 #endif
  Shown+=(s,e)=>{if(IsDemo){stock.Add(new[]{"DEMO-0001","Vật tư mẫu","Demo","NHÓM MẪU","","Cái","","10","0","0","10","ĐỦ HÀNG"});RefreshGroups();Render();status.Text="DEMO - không sử dụng dữ liệu kho thật.";}else{timer.Start();Sync(true);updateTimer.Interval=300000;updateTimer.Tick+=(a,b)=>CheckNewVersion();updateTimer.Start();CheckNewVersion();}};FormClosing+=(s,e)=>{
 #if MCE_WPF
+ if(wpfHome!=null&&wpfHome.MaterialEntry!=null&&!wpfHome.MaterialEntry.CanClose()){e.Cancel=true;return;}
  if(wpfHome!=null&&wpfHome.Intake!=null&&!wpfHome.Intake.CanClose()){e.Cancel=true;return;}
 #endif
  if(busy){e.Cancel=true;MessageBox.Show("Đang xử lý dữ liệu, vui lòng đợi thao tác hoàn tất.");}else{if(!IsDemo&&(imageStaging.Any(r=>!r.Saved)||imageActive!=null||entryMaterial!=null&&entryMaterial.Text.Trim()!="")&&MessageBox.Show("Đóng MCE sẽ mất chỉnh sửa chưa lưu. Các phiếu nháp đã lưu vẫn được giữ. Tiếp tục?","MCE",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){e.Cancel=true;return;}timer.Stop();updateTimer.Stop();}};}
@@ -592,6 +599,7 @@ class MainForm:Form {
 
  bool EntryHasPendingUpdateData(){return imageActive!=null||(entryMaterial!=null&&(entryMaterial.Text.Trim()!=""||entryCode.Text.Trim()!=""||entrySpec.Text.Trim()!=""||entryNote.Text.Trim()!=""||(entryQty.Text.Trim()!=""&&entryQty.Text.Trim()!="1")));}
  string UpdateBlockReason(){
+  if(wpfHome!=null&&wpfHome.MaterialEntry!=null&&wpfHome.MaterialEntry.Pending)return "Có vật tư mới chưa lưu hoặc đang lưu. Hoàn tất trang Thêm vật tư trước khi cập nhật.";
   if(wpfHome!=null&&wpfHome.Intake!=null&&(wpfHome.Intake.Busy||wpfHome.Intake.Unparsed))return "Đang đọc ảnh hoặc có văn bản chưa tách. Hoàn tất xử lý ảnh trước khi cập nhật.";
   if(busy||entrySaving)return "Đang đồng bộ hoặc ghi dữ liệu lên kho. Không tắt ứng dụng trong lúc này; thử lại sau khi thanh trạng thái báo đã đồng bộ.";
   if(inlinePrompt||grid.IsCurrentCellInEditMode)return "Đang sửa một ô giao dịch. Nhấn Enter để xác nhận hoặc Esc để hủy chỉnh sửa ô.";
@@ -1016,7 +1024,11 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
    if(imageActive==null&&entryMaterial.Text.Trim()=="")FillImageDraft(incoming[0]);
    entryMessage.Text="Đã chuyển "+incoming.Length+" dòng nháp. Bổ sung mã ở đây; chưa ghi kho.";RefreshImageDrafts();return true;
  }
- void AddMaterial(){if(!CanWrite())return;string[] a;
+ void AddMaterial(){if(!CanWrite())return;
+#if MCE_WPF
+ if(wpfHome!=null){if(wpfHome.MaterialEntry!=null)return;if(!ReturnWpf())return;wpfHome.ShowMaterial(new MceV6.MaterialEntryPage(stock.ToArray(),WpfCachedPhoto,SaveWpfMaterial,()=>{if(wpfHome.MaterialEntry!=null&&wpfHome.MaterialEntry.CanClose())wpfHome.HideMaterial();},ConfigurePhotoShare));return;}
+#endif
+ string[] a;
 #if MCE_WPF
  a=MaterialPicker.Ask(this,stock,WpfCachedPhoto);
 #else
@@ -1142,13 +1154,34 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
   geminiAssistant.FormClosed+=(a,b)=>geminiAssistant=null;
   geminiAssistant.Show(this);
  }
+
+ async Task<string> SaveWpfMaterial(string[] v,Bitmap image){
+  if(!CanWrite())return "";
+  if(v==null||v.Length!=6||new[]{0,1,2,4}.Any(i=>String.IsNullOrWhiteSpace(v[i])))return "";
+  if(stock.Any(r=>String.Equals(r[1].Trim(),v[0],StringComparison.OrdinalIgnoreCase)&&String.Equals(r[2].Trim(),v[3],StringComparison.OrdinalIgnoreCase))){MessageBox.Show("Tên và thông số đã có trong kho.");return "";}
+  if(image!=null&&SharedPhotoRoot()==""&&MessageBox.Show("Chưa kết nối thư mục Drive dùng chung. Nếu lưu, ảnh chỉ được lưu trên máy này. Tiếp tục?","MCE",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return "";
+  busy=true;status.Text="Đang tạo mã vật tư trên máy chủ...";string result="";
+  try{
+   var ret=App.Obj(await backend.Call(await google.Access(true),"addMaterial",new Dictionary<string,object>{{"name",v[0]},{"group",v[1]},{"sub",v[2]},{"spec",v[3]},{"unit",v[4]},{"brand",v[5]}}));
+   string code=App.Str(App.Get(ret,"code")).Trim();result=code==""?"(máy chủ xác nhận, cần đồng bộ mã)":code;
+   if(image!=null){
+    if(!System.Text.RegularExpressions.Regex.IsMatch(code,@"\AMCE-\d+\z",System.Text.RegularExpressions.RegexOptions.IgnoreCase)){MessageBox.Show("Vật tư đã được tạo nhưng chưa nhận được mã hợp lệ. Ảnh chưa gán; đồng bộ rồi chọn ảnh tại tra cứu.");}
+    else try{StorePhoto(image,PhotoPath(code));string shared=SharedPhotoPath(code);if(shared!="")StorePhoto(image,shared);else MessageBox.Show("Đã lưu ảnh cục bộ; kết nối thư viện Drive để đồng bộ.");}catch(Exception ex){MceSafety.Log("material-photo-save-failed",ex);MessageBox.Show("Vật tư đã lưu thành công. Ảnh chưa lưu đầy đủ; chọn lại ảnh tại tra cứu. Không tạo lại vật tư.");}
+   }
+   MessageBox.Show("Máy chủ đã xác nhận tạo vật tư: "+result,"MCE");
+  }catch(Exception ex){MessageBox.Show(ex.Message+"\nNếu chưa xác nhận, đối soát trên máy chủ trước khi gửi lại.","MCE");}
+  finally{busy=false;Sync(false);}return result;
+ }
+
  string ApplyGeminiAction(string action,string term){
+  if(wpfHome.MaterialEntry!=null)return "Hoàn tất hoặc đóng trang thêm vật tư trước.";
   if(wpfHome.Intake!=null)return "Đóng trang nhập ảnh trước khi chuyển trang bằng Gemini.";
   if(IsDisposed||busy||inlinePrompt||grid.IsCurrentCellInEditMode||wpfLegacy)return "Hoàn tất thao tác hiện tại và về màn hình chính trước.";
   if(action=="print"){BeginInvoke(new Action(()=>Nav("Xuất CSV")));return "Đang mở cửa sổ chọn dòng in; chưa in hoặc ghi dữ liệu.";}
   return wpfHome.ApplyAssistant(action,term);
  }
  void WpfNavigate(string p){
+  if(wpfHome.MaterialEntry!=null){if(p=="Thêm vật tư")return;if(!wpfHome.MaterialEntry.CanClose())return;wpfHome.HideMaterial();}
   if(wpfHome.Intake!=null){if(p=="Nhập từ ảnh")return;if(!wpfHome.Intake.CanClose())return;wpfHome.HideIntake();}
   if(p=="Đồng bộ ngay"){SyncNow();return;}
   if(p.StartsWith("WPF:machine-photo:")){MachineChoosePhoto(p.Substring(18));return;}
@@ -1170,6 +1203,19 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
  }
 #endif
 
+
+ public static void CaptureWpfMaterial(string path){
+#if MCE_WPF
+  using(var f=new MainForm("xem")){
+   f.WindowState=FormWindowState.Normal;f.ClientSize=new Size(1536,864);f.Show();Application.DoEvents();
+   f.liveRole="admin";f.liveAlias="DEMO";f.stock=new List<string[]>{new[]{"MCE-0766","Nối nhanh – Ống Ø8","Ren 21","VẬT TƯ KHÍ NÉN","Nối nhanh","Cái","Airtac","","","","33","ĐỦ HÀNG"}};
+   f.wpfHome.Update();var page=new MceV6.MaterialEntryPage(f.stock.ToArray(),x=>"", (v,b)=>Task.FromResult(""),()=>{},()=>{});
+   f.wpfHome.ShowMaterial(page);page.Demo();f.wpfHome.UpdateLayout();Application.DoEvents();f.wpfHost.Child=null;f.wpfHome.CaptureSized(path,1536,864);f.wpfHome.HideMaterial();f.Close();
+  }
+#else
+  throw new NotSupportedException("WPF build required");
+#endif
+ }
  public static void CaptureWpfIntake(string path){
 #if MCE_WPF
   using(var f=new MainForm("xem")){
