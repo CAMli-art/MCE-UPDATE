@@ -34,6 +34,8 @@ namespace MceV6 {
    var side=new DockPanel{Background=Dark,Margin=new Thickness(0,0,2,0)};brand=new StackPanel{Margin=new Thickness(18,15,12,16)};brand.Children.Add(T("MCE",36,true,Brushes.White));brand.Children.Add(T("MINH CHAU ENGINEERING",10,false,B("#91D6E6")));DockPanel.SetDock(brand,Dock.Bottom);side.Children.Add(brand);side.Children.Add(new ScrollViewer{Content=nav,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});Put(root,side,0,1);
    nav.Children.Add(T("   QUẢN LÝ KHO",13,true,B("#78D8EB")));
    foreach(var n in new[]{new[]{"▣  Dashboard","Dashboard"},new[]{"⌕  Tra cứu vật tư","Danh mục và tồn kho"},new[]{"↕  Lịch sử nhập xuất","Lịch sử nhập xuất"},new[]{"↓  Nhập kho","Nhập kho"},new[]{"↑  Xuất kho","Xuất kho"},new[]{"⇩  Nhập từ ảnh","Nhập từ ảnh"},new[]{"+  Thêm vật tư","Thêm vật tư"},new[]{"▤  Xuất / In phiếu","Xuất CSV"},new[]{"▦  Danh mục vật tư","Danh mục vật tư"},new[]{"⚙  Danh mục máy móc","Danh mục máy móc"},new[]{"▧  BOQ / mua hàng","BOQ / mua hàng"},new[]{"↻  Kiểm kê / đối soát","Kiểm kê / đối soát"}})AddNav(n[0],n[1]);
+   nav.Children.Add(T("   ENGINEERING PRO",13,true,B("#78D8EB")));
+   nav.Children.Add(Btn("SolidWorks Connect",()=>OpenEngineering(),true));
    nav.Children.Add(T("   QUẢN TRỊ",13,true,B("#78D8EB")));
    foreach(string n in new[]{"Quản lý tài khoản","Đồng bộ Google","Cấu hình Google","Cấu hình dịch vụ","Chẩn đoán hệ thống","Cập nhật phiên bản","Đăng xuất"})AddNav("   "+n,n);
    work=GridOf(new[]{-1d},new[]{56d,82d,45d,38d,-1d,42d});work.Margin=new Thickness(9,3,9,3);Put(root,work,1,1);
@@ -65,6 +67,25 @@ namespace MceV6 {
    if(small){body.ColumnDefinitions[0].Width=new GridLength(1,GridUnitType.Star);body.ColumnDefinitions[1].Width=new GridLength(0);body.ColumnDefinitions[2].Width=new GridLength(0);divider.Visibility=Visibility.Collapsed;Grid.SetColumn(right,0);gridCard.Visibility=compactDetails?Visibility.Collapsed:Visibility.Visible;right.Visibility=compactDetails?Visibility.Visible:Visibility.Collapsed;}
    else{body.ColumnDefinitions[0].Width=new GridLength(1.8,GridUnitType.Star);body.ColumnDefinitions[1].Width=new GridLength(7);body.ColumnDefinitions[2].Width=new GridLength(1,GridUnitType.Star);divider.Visibility=Visibility.Visible;Grid.SetColumn(right,2);gridCard.Visibility=Visibility.Visible;right.Visibility=Visibility.Visible;}
    foreach(var c in table.Columns){string name=Convert.ToString(c.Header);c.Visibility=small&&new[]{"Thông số kỹ thuật","ĐVT","Người lập","Model"}.Contains(name)?Visibility.Collapsed:Visibility.Visible;if(name=="Tên vật tư"||name=="Tên máy"||name=="Vật tư"||name=="Nhóm vật tư"){c.MinWidth=180;c.Width=new DataGridLength(small?240:2,small?DataGridLengthUnitType.Pixel:DataGridLengthUnitType.Star); }}
+  }
+  void OpenEngineering(){
+   var w=new Window{Title="MCE PRO | Engineering",Width=760,Height=520,Background=Pale,WindowStartupLocation=WindowStartupLocation.CenterScreen};
+   var p=new StackPanel{Margin=new Thickness(24)};w.Content=new ScrollViewer{Content=p};
+   p.Children.Add(T("SOLIDWORKS CONNECT",26,true));p.Children.Add(T("Đọc tài liệu đang mở · Không thay đổi mô hình",14));
+   var output=new TextBox{IsReadOnly=true,TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,Height=180,Margin=new Thickness(0,12,0,12),VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
+   p.Children.Add(Btn("Kết nối và đọc mô hình",()=>{
+    try{object app=System.Runtime.InteropServices.Marshal.GetActiveObject("SldWorks.Application");
+    object doc=app.GetType().InvokeMember("ActiveDoc",System.Reflection.BindingFlags.GetProperty,null,app,null);
+    if(doc==null){output.Text="SolidWorks chưa mở tài liệu.";return;}
+    var t=doc.GetType();string name=Convert.ToString(t.InvokeMember("GetTitle",System.Reflection.BindingFlags.InvokeMethod,null,doc,null));
+    string path=Convert.ToString(t.InvokeMember("GetPathName",System.Reflection.BindingFlags.InvokeMethod,null,doc,null));
+    output.Text="Tài liệu: "+name+"\nĐường dẫn: "+path;
+    }catch(Exception ex){output.Text="Không đọc được SolidWorks. Mở SolidWorks và tài liệu, chạy cùng quyền Windows.\n"+ex.Message;}
+   },true));p.Children.Add(output);
+   p.Children.Add(Btn("Sao chép thông tin",()=>{if(output.Text.Length>0)Clipboard.SetText(output.Text);}));
+   p.Children.Add(T("Tính khối lượng thép tấm (kg) · Dài × Rộng × Dày (mm)",16,true));
+   var dims=new StackPanel{Orientation=Orientation.Horizontal};var inputs=new TextBox[3];for(int i=0;i<3;i++){inputs[i]=new TextBox{Width=120,Margin=new Thickness(4),Text=i==2?"3":i==0?"2400":"1200"};dims.Children.Add(inputs[i]);}p.Children.Add(dims);
+   var result=T("",20,true);p.Children.Add(Btn("Tính khối lượng",()=>{double a,b,c;if(double.TryParse(inputs[0].Text,out a)&&double.TryParse(inputs[1].Text,out b)&&double.TryParse(inputs[2].Text,out c)&&a>0&&b>0&&c>0)result.Text=(a*b*c*0.00000785).ToString("F3")+" kg (7850 kg/m³)";else result.Text="Nhập kích thước dương hợp lệ.";},true));p.Children.Add(result);w.ShowDialog();
   }
   void AddNav(string label,string target){var b=Btn(label,()=>navigate(target));b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Background=Dark;b.BorderBrush=Dark;b.Foreground=Brushes.White;b.Margin=new Thickness(6,2,6,2);b.Padding=new Thickness(6,7,6,7);b.Content=new TextBlock{Text=label,TextTrimming=TextTrimming.CharacterEllipsis,TextWrapping=TextWrapping.NoWrap};nav.Children.Add(b);navButtons[target]=b;}
   internal MaterialEntryPage MaterialEntry {get;private set;}
