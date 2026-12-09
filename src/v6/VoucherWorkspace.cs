@@ -133,7 +133,7 @@ namespace MceV6 {
    ui.C<ComboBox>("Receiver").Text="Xưởng sản xuất";ui.C<ComboBox>("ProjectPrint").Text="Dự án minh họa";ui.C<TextBox>("Number").Text="DEMO/PXK";ui.source[0].Selected=true;ui.source[1].Selected=true;ui.source[4].Selected=true;ui.source[6].Selected=true;
    ui.Render();ui.w.UpdateLayout();ui.w.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));ui.w.UpdateLayout();
    if(ui.document==null||ui.document.Pages.Count!=1||ui.Chosen().Length!=4||!PrintNameSelfTest())throw new Exception("WPF voucher preview test failed");
-   var printed=((StackPanel)((FixedPage)ui.document.Pages[0].Child).Children[0]).Children.OfType<Grid>().SelectMany(g=>g.Children.OfType<Border>()).Select(b=>b.Child as TextBlock).Where(t=>t!=null).Select(t=>t.Text).ToArray();
+   var printed=((StackPanel)((FixedPage)ui.document.Pages[0].Child).Children[0]).Children.OfType<Grid>().SelectMany(g=>g.Children.OfType<Border>()).Select(border=>border.Child as TextBlock).Where(t=>t!=null).Select(t=>t.Text).ToArray();
    if(!printed.Contains("Mũi khoét Ø49")||!printed.Contains("Taro M10")||!printed.Contains("Mũi khoan chống tâm\nØ3")||printed.Any(t=>t=="Mũi khoét 49\nMũi khoét Ø49"||t=="Taro M10\nTaro M10"))throw new Exception("Printed item deduplication failed");
    if(path==null){var frame=new DispatcherFrame();ui.w.Closed+=(a,e)=>frame.Continue=false;Dispatcher.PushFrame(frame);return;}
    var b=new RenderTargetBitmap((int)ui.w.ActualWidth,(int)ui.w.ActualHeight,96,96,PixelFormats.Pbgra32);b.Render(ui.w);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(b));using(var stream=File.Create(path))encoder.Save(stream);ui.w.Close();
