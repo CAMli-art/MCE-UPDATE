@@ -1,5 +1,5 @@
 {
-  "version": "6.0.10",
+  "version": "6.0.11",
   "display_version": "V12.2026",
-  "notes": "Embedded WPF image intake workspace, document viewer, recognition summary, material thumbnails, editable rows, draft persistence, and repair voucher name deduplication test."
+  "notes": "Full-height scrollable image intake; large document viewer; approved photo thumbnail lookup by matched MCE code; full and compact layout regression screenshots."
 }
