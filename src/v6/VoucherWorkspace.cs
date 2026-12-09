@@ -85,13 +85,39 @@ namespace MceV6 {
    foreach(string line in new[]{(kind=="NHẬP"?"Người giao hàng: ":"Người nhận hàng: ")+Text("Receiver"),"Địa chỉ: "+Text("Address"),"Dự án: "+project}){var t=Txt(line,16,true);t.Margin=new Thickness(0,9,0,1);panel.Children.Add(t);}panel.Margin=new Thickness(0,0,0,14);return panel;}
   Grid Row(string[] cells,bool head){var grid=new Grid();double[] sizes={.07,.50,.13,.11,.19};for(int i=0;i<sizes.Length;i++)grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(sizes[i],GridUnitType.Star)});for(int i=0;i<cells.Length;i++){var text=Txt(cells[i],15,head);text.VerticalAlignment=VerticalAlignment.Center;text.TextAlignment=head||i==0||i==2||i==3?TextAlignment.Center:TextAlignment.Left;var b=new Border{BorderBrush=Brushes.Black,BorderThickness=new Thickness(i==0?1:0,1,1,0),Padding=new Thickness(6),MinHeight=38,Child=text};Grid.SetColumn(b,i);grid.Children.Add(b);}return grid;}
   double Measure(FrameworkElement el){el.Measure(new Size(W-2*M,double.PositiveInfinity));return el.DesiredSize.Height;}
+
+  static string PrintCompare(string value){return System.Text.RegularExpressions.Regex.Replace((value??"").Normalize(NormalizationForm.FormC).Trim(),@"\s+"," ");}
+  static string DiameterCompare(string value){return System.Text.RegularExpressions.Regex.Replace(PrintCompare(value),@"[Øø⌀Φφ]\s*(?=\d)","");}
+  internal static string PrintItemName(string name,string spec){
+   name=(name??"").Trim();spec=(spec??"").Trim();
+   if(name=="")return spec;if(spec=="")return name;
+   if(String.Equals(PrintCompare(name),PrintCompare(spec),StringComparison.OrdinalIgnoreCase))return name;
+   // Only collapse diameter notation when the rest of the entire text is identical.
+   // Prefer the entry retaining the diameter symbol, never discard a different size or descriptor.
+   if(String.Equals(DiameterCompare(name),DiameterCompare(spec),StringComparison.OrdinalIgnoreCase)){
+    bool nameDia=System.Text.RegularExpressions.Regex.IsMatch(name,@"[Øø⌀Φφ]\s*(?=\d)");
+    bool specDia=System.Text.RegularExpressions.Regex.IsMatch(spec,@"[Øø⌀Φφ]\s*(?=\d)");
+    if(nameDia!=specDia)return specDia?spec:name;
+   }
+   return name+"\n"+spec;
+  }
+  public static bool PrintNameSelfTest(){
+   return PrintItemName("Măng xông Ø49","Măng xông Ø49")=="Măng xông Ø49"
+    &&PrintItemName("Mũi khoét 49","Mũi khoét Ø49")=="Mũi khoét Ø49"
+    &&PrintItemName("Mũi khoét Ø22","  mũi  khoét Ø22 ")=="Mũi khoét Ø22"
+    &&PrintItemName("Mũi khoan chống tâm","Ø3")=="Mũi khoan chống tâm\nØ3"
+    &&PrintItemName("Ti ren thép M10","Ti thép M10")=="Ti ren thép M10\nTi thép M10"
+    &&PrintItemName("Co Ø49","Co Ø48")=="Co Ø49\nCo Ø48"
+    &&PrintItemName("Taro M8","")=="Taro M8";
+  }
+
   FixedDocument MakeDocument(VoucherRow[] rows){
    if(rows.Length==0)throw new InvalidOperationException("Tích chọn vật tư để xem trước phiếu A4.");
    var projects=rows.Select(r=>r.Data[7]).Distinct(StringComparer.CurrentCultureIgnoreCase).ToArray();
    string project=Text("ProjectPrint");if(projects.Length>1)project=(project==""?"Nhiều dự án":project)+" (xem từng dòng)";else if(project=="")project=projects[0];var doc=new FixedDocument();doc.DocumentPaginator.PageSize=new Size(W,H);
    int idx=0,page=0;while(idx<rows.Length){page++;var fixedPage=new FixedPage{Width=W,Height=H,Background=Brushes.White};var stack=new StackPanel{Width=W-2*M};FixedPage.SetLeft(stack,M);FixedPage.SetTop(stack,M);fixedPage.Children.Add(stack);
     var header=Header(project);double used=Measure(header);stack.Children.Add(header);var th=Row(new[]{"STT","Tên hàng hóa","ĐVT","Số lượng","Ghi chú"},true);used+=Measure(th);stack.Children.Add(th);int start=idx;
-    while(idx<rows.Length){var r=rows[idx];var row=Row(new[]{(idx+1).ToString(),r.Name+(String.IsNullOrWhiteSpace(r.Spec)?"":"\n"+r.Spec),r.Unit,r.Qty,projects.Length>1?("DA: "+(r.Data[7]==""?"Chưa ghi":r.Data[7])+(r.Note==""?"":"\n"+r.Note)):r.Note},false);double h=Measure(row);if(used+h>H-2*M-200){if(idx==start)throw new InvalidOperationException("Nội dung quá dài cho A4. Rút ngắn thông tin đầu phiếu hoặc xuất CSV.");break;}stack.Children.Add(row);used+=h;idx++;}
+    while(idx<rows.Length){var r=rows[idx];var row=Row(new[]{(idx+1).ToString(),PrintItemName(r.Name,r.Spec),r.Unit,r.Qty,projects.Length>1?("DA: "+(r.Data[7]==""?"Chưa ghi":r.Data[7])+(r.Note==""?"":"\n"+r.Note)):r.Note},false);double h=Measure(row);if(used+h>H-2*M-200){if(idx==start)throw new InvalidOperationException("Nội dung quá dài cho A4. Rút ngắn thông tin đầu phiếu hoặc xuất CSV.");break;}stack.Children.Add(row);used+=h;idx++;}
     stack.Children.Add(new Border{Height=1,Background=Brushes.Black});if(idx==rows.Length){var note=Txt("- Phiếu "+(kind=="NHẬP"?"nhập":"xuất")+" kho này được lập thành 02 (hai) bản, có giá trị như nhau. Mỗi bên giữ 01 (một) bản.",15);note.Margin=new Thickness(0,18,0,12);stack.Children.Add(note);var sign=new Grid();sign.ColumnDefinitions.Add(new ColumnDefinition());sign.ColumnDefinitions.Add(new ColumnDefinition());var a=Txt(kind=="NHẬP"?"Người Giao Hàng":"Người Nhận Hàng",16,true);a.TextAlignment=TextAlignment.Center;sign.Children.Add(a);var b=Txt("Người Lập Phiếu",16,true);b.TextAlignment=TextAlignment.Center;Grid.SetColumn(b,1);sign.Children.Add(b);stack.Children.Add(sign);var maker=Txt(Text("Maker"),16,true);maker.TextAlignment=TextAlignment.Center;maker.Width=(W-2*M)/2;maker.HorizontalAlignment=HorizontalAlignment.Right;maker.Margin=new Thickness(0,76,0,0);stack.Children.Add(maker);}
     var pn=Txt(page.ToString(),12);FixedPage.SetLeft(pn,W/2);FixedPage.SetTop(pn,H-25);fixedPage.Children.Add(pn);var content=new PageContent();((System.Windows.Markup.IAddChild)content).AddChild(fixedPage);doc.Pages.Add(content);
    }return doc;
@@ -101,12 +127,14 @@ namespace MceV6 {
   public static string Open(string[][] data,string alias,string role,string logo,Func<string[],bool,DateTime,DateTime,string,string,string,bool> filter,Action csvCurrent){var ui=new VoucherWorkspace(data,alias,role,logo,filter,csvCurrent,false);ui.w.WindowState=WindowState.Maximized;ui.w.ShowDialog();return ui.next;}
   public static void Demo(string logo,Func<string[],bool,DateTime,DateTime,string,string,string,bool> filter){Capture(null,logo,filter);}
   public static void Capture(string path,string logo,Func<string[],bool,DateTime,DateTime,string,string,string,bool> filter){
-   string[] names={"Mũi khoan chống tâm","Taro M6 ren xoắn","Taro M8","Taro M8 ren xoắn","Taro M10","Taro M10 ren xoắn","Taro M12","Mũi khoan bê tông thường Ø10","Mũi khoan bê tông thường Ø8","Nối nhanh Ø8"};
-   var rows=names.Select((n,i)=>new[]{DateTime.Today.ToString("dd/MM/yyyy"),"XUẤT","DEMO-"+(i+1).ToString("D4"),n,i==0?"Ø3":i>=7?"Ø10 mm":"","Cái",(i%3+1).ToString(),i%2==0?"Xưởng":"Tài Ký","Demo","","","OK",(i+8).ToString()}).ToArray();
+   string[] names={"Mũi khoan chống tâm","Mũi khoét 49","Taro M8","Taro M8 ren xoắn","Taro M10","Taro M10 ren xoắn","Taro M12","Mũi khoan bê tông thường Ø10","Mũi khoan bê tông thường Ø8","Nối nhanh Ø8"};
+   var rows=names.Select((n,i)=>new[]{DateTime.Today.ToString("dd/MM/yyyy"),"XUẤT","DEMO-"+(i+1).ToString("D4"),n,i==0?"Ø3":i==1?"Mũi khoét Ø49":i==4?"Taro M10":i>=7?"Ø10 mm":"","Cái",(i%3+1).ToString(),i%2==0?"Xưởng":"Tài Ký","Demo","","","OK",(i+8).ToString()}).ToArray();
    var ui=new VoucherWorkspace(rows,"DEMO","xem",logo,filter,()=>{},true);ui.w.Width=1600;ui.w.Height=900;ui.w.Show();
    ui.C<ComboBox>("Receiver").Text="Xưởng sản xuất";ui.C<ComboBox>("ProjectPrint").Text="Dự án minh họa";ui.C<TextBox>("Number").Text="DEMO/PXK";ui.source[0].Selected=true;ui.source[1].Selected=true;ui.source[4].Selected=true;ui.source[6].Selected=true;
    ui.Render();ui.w.UpdateLayout();ui.w.Dispatcher.Invoke(DispatcherPriority.ApplicationIdle,new Action(()=>{}));ui.w.UpdateLayout();
-   if(ui.document==null||ui.document.Pages.Count!=1||ui.Chosen().Length!=4)throw new Exception("WPF voucher preview test failed");
+   if(ui.document==null||ui.document.Pages.Count!=1||ui.Chosen().Length!=4||!PrintNameSelfTest())throw new Exception("WPF voucher preview test failed");
+   var printed=((StackPanel)((FixedPage)ui.document.Pages[0].Child).Children[0]).Children.OfType<Grid>().SelectMany(g=>g.Children.OfType<Border>()).Select(b=>b.Child as TextBlock).Where(t=>t!=null).Select(t=>t.Text).ToArray();
+   if(!printed.Contains("Mũi khoét Ø49")||!printed.Contains("Taro M10")||!printed.Contains("Mũi khoan chống tâm\nØ3")||printed.Any(t=>t=="Mũi khoét 49\nMũi khoét Ø49"||t=="Taro M10\nTaro M10"))throw new Exception("Printed item deduplication failed");
    if(path==null){var frame=new DispatcherFrame();ui.w.Closed+=(a,e)=>frame.Continue=false;Dispatcher.PushFrame(frame);return;}
    var b=new RenderTargetBitmap((int)ui.w.ActualWidth,(int)ui.w.ActualHeight,96,96,PixelFormats.Pbgra32);b.Render(ui.w);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(b));using(var stream=File.Create(path))encoder.Save(stream);ui.w.Close();
   }
