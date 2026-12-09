@@ -509,6 +509,7 @@ class MainForm:Form {
 #if MCE_WPF
  string V5PhotoHome(){return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MCE","V5");}
  bool SameV5PhotoSource(){try{var p=Path.Combine(V5PhotoHome(),"sheet-id.txt");return sheetId!=""&&File.Exists(p)&&File.ReadAllText(p).Trim()==sheetId;}catch{return false;}}
+ void RequestIntakePhoto(string code){if(!IsDemo&&liveAlias!=""&&photoV58&&!busy&&onlinePhotos.Count<2)LoadOnlinePhoto(code,false);}
  string WpfCachedPhoto(string code){
   if(IsDemo||liveAlias==""||String.IsNullOrWhiteSpace(code))return "";
   try{string local=PhotoPath(code);if(File.Exists(local))return local;string shared=SharedPhotoPath(code);if(shared!=""&&File.Exists(shared))return shared;if(SameV5PhotoSource()){string previous=Path.Combine(V5PhotoHome(),"material-images",Path.GetFileName(local));if(File.Exists(previous))return previous;}}catch{}return "";
@@ -995,7 +996,7 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
   if(stock.Count==0){MessageBox.Show("Đồng bộ danh mục trước.");return;}LoadDrafts();
 #if MCE_WPF
   if(wpfHome!=null){if(wpfHome.Intake!=null)return;if(!ReturnWpf())return;
-   wpfHome.ShowIntake(new MceV6.ImageIntakePage(imageStaging,stock,entryProject==null?"":entryProject.Text.Trim(),WpfCachedPhoto,SaveImageIntake,()=>{if(wpfHome.Intake!=null&&wpfHome.Intake.CanClose())wpfHome.HideIntake();}));return;}
+   wpfHome.ShowIntake(new MceV6.ImageIntakePage(imageStaging,stock,entryProject==null?"":entryProject.Text.Trim(),WpfCachedPhoto,SaveImageIntake,()=>{if(wpfHome.Intake!=null&&wpfHome.Intake.CanClose())wpfHome.HideIntake();},RequestIntakePhoto));return;}
 #endif
   using(var f=new ImageEntry(imageStaging,stock,entryType==null?"XUẤT":entryType.Text,entryProject==null?"":entryProject.Text.Trim())){
    if(f.ShowDialog(this)!=DialogResult.OK||!f.TransferAll)return;SaveImageIntake(true);
@@ -1176,7 +1177,7 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
    var m=new List<string[]>{new[]{"MCE-0001","Nối nhanh – Ống Ø8","Ren 21","","","Cái","","","","","33","ĐỦ HÀNG"},new[]{"MCE-0470","Mũi khoan","Ø3","","","Cái","","","","","10","ĐỦ HÀNG"}};
    var q=new List<ImageEntry.Row>();
    var page=new MceV6.ImageIntakePage(q,m,"Xưởng",x=>"",x=>false,()=>{});
-   f.wpfHome.ShowIntake(page);page.Demo();f.wpfHome.UpdateLayout();Application.DoEvents();f.wpfHome.Capture(path);f.wpfHome.HideIntake();f.Close();
+   f.liveRole="admin";f.liveAlias="DEMO";f.stock=m;f.wpfHome.Update();f.wpfHome.ShowIntake(page);page.Demo();f.wpfHome.UpdateLayout();Application.DoEvents();f.wpfHost.Child=null;f.wpfHome.CaptureSized(path,1536,864);f.wpfHome.CaptureSized(Path.Combine(Path.GetDirectoryName(path),"image-compact-preview.png"),1024,600);f.wpfHome.HideIntake();f.Close();
   }
 #else
   throw new NotSupportedException("WPF build required");
