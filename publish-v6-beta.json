@@ -1,5 +1,5 @@
 {
-  "version": "6.0.28",
+  "version": "6.0.29",
   "display_version": "V12.2026",
-  "notes": "History row-header tick selection for copy and quick stock-entry; select or clear visible valid transactions, preserve existing stock validation."
+  "notes": "Image intake automatically fills embedded stock-entry spreadsheet with separate name, spec, unit, quantity, project, operator, balance and selected-row draft transfer."
 }
