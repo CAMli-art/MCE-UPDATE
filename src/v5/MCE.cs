@@ -148,7 +148,7 @@ class MainForm:Form {
  }
  string historyKind="all"; readonly Dictionary<Button,string> historyButtons=new Dictionary<Button,string>(); FlowLayoutPanel historyBar; FlowLayoutPanel stockBar;
  void ModernLayout(){
- Text="MCE WORKSPACE | "+App.VersionLabel+"";BackColor=Color.FromArgb(233,239,244);
+ Text="MCE WORKSPACE | "+App.VersionLabel+" | Build "+App.BuildLabel;BackColor=Color.FromArgb(233,239,244);
  var side=Controls.OfType<FlowLayoutPanel>().First();
  var content=Controls.OfType<TableLayoutPanel>().First();
  var buttons=side.Controls.OfType<Button>().ToArray();
@@ -588,7 +588,7 @@ class MainForm:Form {
 #if MCE_WPF
  InstallWpfHome();
 #endif
- Shown+=(s,e)=>{if(IsDemo){stock.Add(new[]{"DEMO-0001","Vật tư mẫu","Demo","NHÓM MẪU","","Cái","","10","0","0","10","ĐỦ HÀNG"});RefreshGroups();Render();status.Text="DEMO - không sử dụng dữ liệu kho thật.";}else{timer.Start();updateTimer.Interval=300000;updateTimer.Tick+=(a,b)=>CheckNewVersion();updateTimer.Start();CheckNewVersion();Sync(true);}};FormClosing+=(s,e)=>{
+ Shown+=(s,e)=>{if(IsDemo){stock.Add(new[]{"DEMO-0001","Vật tư mẫu","Demo","NHÓM MẪU","","Cái","","10","0","0","10","ĐỦ HÀNG"});RefreshGroups();Render();status.Text="DEMO - không sử dụng dữ liệu kho thật.";}else{timer.Start();updateTimer.Interval=15000;updateTimer.Tick+=(a,b)=>CheckNewVersion();updateTimer.Start();CheckNewVersion();Sync(true);}};FormClosing+=(s,e)=>{
 #if MCE_WPF
  if(wpfHome!=null&&wpfHome.MaterialEntry!=null&&!wpfHome.MaterialEntry.CanClose()){e.Cancel=true;return;}
  if(wpfHome!=null&&wpfHome.Intake!=null&&!wpfHome.Intake.CanClose()){e.Cancel=true;return;}
@@ -615,23 +615,33 @@ class MainForm:Form {
   }
   MessageBox.Show(this,reason,"MCE Update");return false;
  }
+ string updateNotice=""; Version declinedUpdate; DateTime nextUpdateCheck=DateTime.MinValue;
+ static string UpdateHash(byte[] bytes){using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();}
+ async Task RefreshBetaLauncher(string dir,Dictionary<string,object> remote){
+  string expected=App.Str(App.Get(remote,"updater_sha256")),commit=App.Str(App.Get(remote,"commit")),path=Path.Combine(dir,"MCE.BetaUpdater.exe");
+  if(!System.Text.RegularExpressions.Regex.IsMatch(expected,@"\A[0-9a-f]{64}\z")||!System.Text.RegularExpressions.Regex.IsMatch(commit,@"\A[0-9a-f]{40}\z"))throw new Exception("Manifest updater không hợp lệ.");
+  if(File.Exists(path)&&UpdateHash(File.ReadAllBytes(path))==expected)return;
+  var bytes=await Task.Run(()=>{using(var wc=new TimedClient())return wc.DownloadData("https://raw.githubusercontent.com/CAMli-art/MCE-UPDATE/"+commit+"/v6-beta/MCE.BetaUpdater.exe");});
+  if(bytes.Length<1024||bytes.Length>5*1024*1024||bytes[0]!=77||bytes[1]!=90||UpdateHash(bytes)!=expected)throw new Exception("Bộ cập nhật tải về không khớp SHA256.");
+  string temp=Path.Combine(dir,"MCE.BetaUpdater."+Guid.NewGuid().ToString("N")+".exe");try{File.WriteAllBytes(temp,bytes);using(var p=Process.Start(new ProcessStartInfo(temp,"--self-test"){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=dir})){if(!await Task.Run(()=>p.WaitForExit(15000))){p.Kill();throw new Exception("Updater không qua kiểm thử.");}if(p.ExitCode!=0)throw new Exception("Updater không hợp lệ.");}if(File.Exists(path))File.Replace(temp,path,path+".bak");else File.Move(temp,path);}finally{if(File.Exists(temp))File.Delete(temp);}
+ }
  async Task CheckBetaUpdate(bool manual){
   if(checkingUpdate){if(manual)MessageBox.Show(this,"Đang kiểm tra phiên bản. Kết quả sẽ hiển thị sau khi kiểm tra xong.","MCE Update");return;}
-  if(IsDisposed)return;
+  if(IsDisposed||(!manual&&DateTime.UtcNow<nextUpdateCheck))return;
   checkingUpdate=true;
   try{
    string dir=AppDomain.CurrentDomain.BaseDirectory,launcher=Path.Combine(dir,"MCE.BetaUpdater.exe");
-   if(!File.Exists(launcher)){status.Text="Thiếu bộ cập nhật MCE. Mở Cập nhật phiên bản để kiểm tra.";if(manual)MessageBox.Show("Thiếu MCE.BetaUpdater.exe. Cần khôi phục bộ cập nhật.");return;}
+   
    var local=new Version(App.Str(App.Get(App.Obj(App.Json.DeserializeObject(File.ReadAllText(Path.Combine(dir,"channel.json"),Encoding.UTF8))),"version")));
-   var remote=await Task.Run(()=>{using(var wc=new TimedClient()){wc.Encoding=Encoding.UTF8;return App.Obj(App.Json.DeserializeObject(wc.DownloadString("https://raw.githubusercontent.com/CAMli-art/MCE-UPDATE/upgrade/v6.0-wpf-beta/latest-v6-beta.json?check="+Guid.NewGuid().ToString("N"))));}});
+   var remote=await Task.Run(()=>{using(var wc=new TimedClient()){wc.Encoding=Encoding.UTF8;wc.CachePolicy=new System.Net.Cache.RequestCachePolicy(System.Net.Cache.RequestCacheLevel.NoCacheNoStore);wc.Headers[HttpRequestHeader.CacheControl]="no-cache";return App.Obj(App.Json.DeserializeObject(wc.DownloadString("https://raw.githubusercontent.com/CAMli-art/MCE-UPDATE/upgrade/v6.0-wpf-beta/latest-v6-beta.json?check="+Guid.NewGuid().ToString("N"))));}});
    Version v;if(!Version.TryParse(App.Str(App.Get(remote,"version")),out v)||v.Major!=6)throw new Exception("Kênh phiên bản không hợp lệ.");
-   if(v<=local){if(manual)MessageBox.Show("Đang sử dụng MCE V12.2026, bản "+local);return;}
-   if(File.Exists(Path.Combine(dir,"rollback-block.txt"))&&File.ReadAllText(Path.Combine(dir,"rollback-block.txt")).Trim()==v.ToString()){if(manual)MessageBox.Show("Phiên bản này đã bị khôi phục, chờ bản mới hơn.");return;}
+   if(v<=local){updateNotice="Build "+local+" | Đã cập nhật";if(manual){await RefreshBetaLauncher(dir,remote);MessageBox.Show("Đang sử dụng MCE V12.2026, bản "+local);}return;}updateNotice="Có bản mới "+v+" | Máy: "+local;
+   if(File.Exists(Path.Combine(dir,"rollback-block.txt"))&&File.ReadAllText(Path.Combine(dir,"rollback-block.txt")).Trim()==v.ToString()){updateNotice="Bản "+v+" đã phục hồi; cần kiểm tra update.log";if(manual)MessageBox.Show(updateNotice);return;}
    if(IsDisposed)return;
-   if(!PrepareBetaUpdate(manual)){if(!manual)status.Text="Có bản MCE "+v+" | "+UpdateBlockReason();return;}
-   if(!manual&&Form.ActiveForm!=this){status.Text="Có bản MCE "+v+" | Mở Cập nhật phiên bản khi sẵn sàng.";return;}
-   if(MessageBox.Show(this,"Có MCE V12.2026 (bản "+v+"). Cập nhật và mở lại ngay?","MCE Update",MessageBoxButtons.YesNo)==DialogResult.Yes){if(!PrepareBetaUpdate(manual))return;timer.Stop();updateTimer.Stop();try{Process.Start(new ProcessStartInfo(launcher,"--wait "+Process.GetCurrentProcess().Id){WorkingDirectory=dir,UseShellExecute=true});Close();if(!IsDisposed){timer.Start();updateTimer.Start();}}catch{if(!IsDisposed){timer.Start();updateTimer.Start();}throw;}}
-  }catch(Exception ex){MceSafety.Log("v6-update-check",ex);status.Text="Không kiểm tra được phiên bản MCE. Mở Cập nhật phiên bản để thử lại.";if(manual)MessageBox.Show("Không kiểm tra được bản mới: "+ex.Message);}finally{checkingUpdate=false;}
+   if(!PrepareBetaUpdate(manual)){updateNotice="Có bản MCE "+v+" | "+UpdateBlockReason();return;}
+   if(!manual&&(Form.ActiveForm!=this||declinedUpdate==v))return;
+   if(MessageBox.Show(this,"Có MCE V12.2026 (bản "+v+"). Cập nhật và mở lại ngay?","MCE Update",MessageBoxButtons.YesNo)==DialogResult.Yes){await RefreshBetaLauncher(dir,remote);if(!PrepareBetaUpdate(manual))return;timer.Stop();updateTimer.Stop();try{Process.Start(new ProcessStartInfo(launcher,"--wait "+Process.GetCurrentProcess().Id){WorkingDirectory=dir,UseShellExecute=true});Close();if(!IsDisposed){timer.Start();updateTimer.Start();}}catch{if(!IsDisposed){timer.Start();updateTimer.Start();}throw;}}else declinedUpdate=v;
+  }catch(Exception ex){nextUpdateCheck=DateTime.UtcNow.AddSeconds(30);MceSafety.Log("v6-update-check",ex);updateNotice="Lỗi kiểm tra cập nhật. Mở Cập nhật phiên bản để thử lại.";if(manual)MessageBox.Show("Không kiểm tra được bản mới: "+ex.Message);}finally{checkingUpdate=false;}
  }
 #endif
 
@@ -1138,7 +1148,7 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
  System.Drawing.Image wpfLastImage;
  byte[] wpfPhotoBytes;
  void InstallWpfHome(){
-  wpfHome=new MceV6.MainWorkspace(()=>stock.ToArray(),()=>tx.ToArray(),()=>machines,()=>new[]{liveAlias,liveRole,status.Text,busy?"busy":""},WpfNavigate,WpfSelect,WpfPhoto,MatchText,WpfCachedPhoto,MachinePhotoPath);
+  wpfHome=new MceV6.MainWorkspace(()=>stock.ToArray(),()=>tx.ToArray(),()=>machines,()=>new[]{liveAlias,liveRole,status.Text,busy?"busy":"",updateNotice},WpfNavigate,WpfSelect,WpfPhoto,MatchText,WpfCachedPhoto,MachinePhotoPath);
   wpfHost=new System.Windows.Forms.Integration.ElementHost{Dock=DockStyle.Fill,Child=wpfHome};
   Controls.Add(wpfHost);wpfHost.BringToFront();
   wpfBack=new Button{Text="← MCE V6",Anchor=AnchorStyles.Top|AnchorStyles.Right,Width=110,Height=30,Left=Math.Max(0,ClientSize.Width-116),Top=4,BackColor=Color.FromArgb(0,139,100),ForeColor=Color.White,Visible=false};
@@ -1211,6 +1221,7 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
   return wpfHome.ApplyAssistant(action,term);
  }
  void WpfNavigate(string p){
+  if(p=="Cập nhật phiên bản"){CheckBetaUpdate(true);return;}
   if(wpfHome.MaterialEntry!=null){if(p=="Thêm vật tư")return;if(!wpfHome.MaterialEntry.CanClose())return;wpfHome.HideMaterial();}
   if(wpfHome.Intake!=null){if(p=="Nhập từ ảnh")return;if(!wpfHome.Intake.CanClose())return;wpfHome.HideIntake();}
   if(p=="Đồng bộ ngay"){SyncNow();return;}
