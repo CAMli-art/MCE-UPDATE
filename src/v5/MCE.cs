@@ -1160,7 +1160,7 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
   if(stock.Count==0){MessageBox.Show("Đồng bộ danh mục trước.");return;}LoadDrafts();
 #if MCE_WPF
   if(wpfHome!=null){if(wpfHome.Intake!=null)return;if(!ReturnWpf())return;
-   wpfHome.ShowIntake(new MceV6.ImageIntakePage(imageStaging,stock,entryProject==null?"":entryProject.Text.Trim(),WpfCachedPhoto,SaveImageIntake,()=>{if(wpfHome.Intake!=null&&wpfHome.Intake.CanClose())wpfHome.HideIntake();},RequestIntakePhoto,liveAlias));return;}
+   wpfHome.ShowIntake(new MceV6.ImageIntakePage(imageStaging,stock,entryProject==null?"":entryProject.Text.Trim(),WpfCachedPhoto,SaveImageIntake,()=>{if(wpfHome.Intake!=null&&wpfHome.Intake.CanClose())wpfHome.HideIntake();},RequestIntakePhoto,liveAlias){CreateMaterial=SaveWpfMaterial});return;}
 #endif
   using(var f=new ImageEntry(imageStaging,stock,entryType==null?"XUẤT":entryType.Text,entryProject==null?"":entryProject.Text.Trim())){
    if(f.ShowDialog(this)!=DialogResult.OK||!f.TransferAll)return;SaveImageIntake(true);
