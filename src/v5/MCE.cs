@@ -1050,7 +1050,7 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
     posting=true;post.Enabled=close.Enabled=g.Enabled=top.Enabled=false;int done=0;string failure="";
     try{string token=await google.Access(true);for(int i=0;i<drafts.Length;i++){
      var row=drafts[i];var gr=picked[i];feedback.Text="Đang ghi "+(i+1)+"/"+drafts.Length+"...";gr.Cells[9].Value="Đang gửi";var data=BatchData(row);
-     try{row.Reconcile=true;PersistDrafts();await backend.Call(token,"transaction",data);row.Saved=true;row.Reconcile=false;done++;refresh=true;gr.Cells[9].Value="Đã ghi";gr.Cells[0].Value=false;PersistDrafts();}
+     try{row.Reconcile=true;PersistDrafts();refresh=true;await backend.Call(token,"transaction",data);row.Saved=true;row.Reconcile=false;done++;refresh=true;gr.Cells[9].Value="Đã ghi";gr.Cells[0].Value=false;PersistDrafts();}
      catch(Exception ex){if(row.Saved){refresh=true;failure="Đã ghi nhưng chưa lưu được trạng thái nháp: "+ex.Message;}else{var u=ex as UncertainWriteException;row.Reconcile=u!=null;if(u!=null)row.RequestId=u.RequestId;try{PersistDrafts();}catch{row.Reconcile=true;}gr.Cells[9].Value="Lỗi / đã giữ nháp";failure=ex.Message;}break;}
     }}catch(Exception ex){failure=ex.Message;}
     finally{for(int i=0;i<drafts.Length;i++){if(!drafts[i].Saved&&Convert.ToString(picked[i].Cells[9].Value)=="")picked[i].Cells[9].Value="Đã lưu nháp";picked[i].Cells[0].Value=false;picked[i].ReadOnly=true;}posting=false;g.Enabled=top.Enabled=close.Enabled=true;post.Enabled=false;feedback.Text="Đã ghi "+done+"/"+drafts.Length+" dòng. Còn "+(drafts.Length-done)+" nháp.";if(failure!="")MessageBox.Show(f,failure+"\nDòng chưa ghi đã giữ trong danh sách nháp; không tự gửi lại.","MCE | Xuất hàng loạt");}
