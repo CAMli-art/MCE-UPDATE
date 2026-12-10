@@ -379,17 +379,12 @@ class MainForm:Form {
  }
  void ConfigurePhotoShare(){
  if(IsDemo)return;
- using(var f=new Form{Text="MCE | Thư viện ảnh Google Drive",Width=720,Height=320,StartPosition=FormStartPosition.CenterParent}){
- var root=SharedPhotoRoot();
- var info=new Label{Dock=DockStyle.Top,Height=92,Text="Thư viện Drive mới: "+PhotoFolderId+"\r\n"+(root==""?"Chưa kết nối thư mục mới trên máy này. Mở link, thêm thư mục vào Drive của tôi nếu cần, rồi chọn thư mục đã đồng bộ.":"Đã kết nối: "+root)};
- var link=new LinkLabel{Dock=DockStyle.Top,Height=30,Text="Mở thư mục ảnh mới trên Google Drive"};link.LinkClicked+=(a,b)=>Process.Start(new ProcessStartInfo(PhotoFolderUrl){UseShellExecute=true});
- var select=new Button{Dock=DockStyle.Top,Height=36,Text="Kết nối thư mục mới bằng Google Drive Desktop"};
- var migrate=new Button{Dock=DockStyle.Top,Height=36,Text="Chuyển ảnh cũ trên máy này vào Drive mới",Enabled=PhotoWriter()&&root!=""};
- select.Click+=(a,b)=>{using(var d=new FolderBrowserDialog{Description="Chọn thư mục trên Google Drive Desktop tương ứng với link Drive mới",ShowNewFolderButton=false}){if(root!="")d.SelectedPath=root;if(d.ShowDialog(f)!=DialogResult.OK)return;if(MessageBox.Show(f,"Xác nhận đây là thư mục Google Drive đã đồng bộ đúng với link mới:\r\n"+d.SelectedPath,"MCE | Xác nhận thư mục",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;try{App.Save(PhotoShareConfig(),d.SelectedPath);root=d.SelectedPath;info.Text="Thư viện Drive mới: "+PhotoFolderId+"\r\nĐã kết nối: "+root;migrate.Enabled=PhotoWriter();}catch(Exception ex){MessageBox.Show(f,ex.Message);}}};
- migrate.Click+=(a,b)=>{try{MigrateCachedPhotos(root,f);}catch(Exception ex){MessageBox.Show(f,ex.Message);}};
- var naming=new Button{Dock=DockStyle.Top,Height=36,Text="Đồng bộ tên ảnh theo mã MCE và tên vật tư",Enabled=PhotoWriter()};naming.Click+=(a,b)=>SyncFriendlyPhotos(f);f.Controls.Add(naming);var refresh=new Button{Dock=DockStyle.Bottom,Height=36,Text="Kiểm tra lại / tải ảnh mới"};refresh.Click+=(a,b)=>{f.DialogResult=DialogResult.OK;};
- f.Controls.Add(migrate);f.Controls.Add(select);f.Controls.Add(link);f.Controls.Add(info);f.Controls.Add(refresh);f.ShowDialog(this);
- string c=photoKey;photoKey="";RefreshMaterialPhoto(c);
+ using(var f=new Form{Text="MCE | Thư viện ảnh Google Drive trực tiếp",Width=720,Height=300,StartPosition=FormStartPosition.CenterParent,Font=new Font("Segoe UI",10)}){
+ var info=new Label{Dock=DockStyle.Top,Height=70,Text="Thư viện ảnh Google Drive trực tiếp — không cần Drive Desktop.\r\nĐăng nhập Google bằng tài khoản có quyền thư mục."};
+ var link=new LinkLabel{Dock=DockStyle.Top,Height=30,Text="Mở thư mục ảnh chung"};link.LinkClicked+=(a,e)=>Process.Start(new ProcessStartInfo(PhotoFolderUrl){UseShellExecute=true});
+ var check=new Button{Dock=DockStyle.Top,Height=38,Text="Kiểm tra kết nối và tải ảnh mới"};check.Click+=(a,e)=>{try{IndexDrivePhotos(DrivePhotoToken(),true);info.Text="Đã kết nối Drive: "+drivePhotoIds.Count+" tên ảnh. Chọn vật tư hoặc máy để tải ảnh.";if(photoKey!="")FetchDrivePhoto(photoKey,false);}catch(Exception ex){info.Text="Chưa kết nối: "+ex.Message;}};
+ var naming=new Button{Dock=DockStyle.Top,Height=38,Text="Bổ sung tên vật tư và mã MCE cho ảnh cũ",Enabled=PhotoWriter()};naming.Click+=(a,e)=>{try{string token=DrivePhotoToken();IndexDrivePhotos(token,true);int added=0,skipped=0,failed=0;foreach(string c in stock.Select(x=>x[0]).Concat(machines.Where(x=>x.Length>=20).Select(x=>x[1])).Distinct(StringComparer.OrdinalIgnoreCase)){try{string name=DriveFriendlyName(c),id=DrivePhotoId(c);if(id==""||drivePhotoIds.ContainsKey(name)){skipped++;continue;}using(var wc=DrivePhotoClient(token)){wc.Headers[HttpRequestHeader.ContentType]="application/json";wc.UploadString("https://www.googleapis.com/drive/v3/files/"+Uri.EscapeDataString(id)+"/copy?supportsAllDrives=true","POST",App.Json.Serialize(new Dictionary<string,object>{{"name",name},{"parents",new[]{PhotoFolderId}}}));}added++;}catch{failed++;}}drivePhotoReady=false;info.Text="Đã tạo "+added+" tên ảnh; bỏ qua "+skipped+"; lỗi "+failed+". Giữ nguyên ảnh gốc.";}catch(Exception ex){info.Text=ex.Message;}};
+ f.Controls.Add(naming);f.Controls.Add(check);f.Controls.Add(link);f.Controls.Add(info);f.ShowDialog(this);
  }}
  readonly Dictionary<string,string> drivePhotoIds=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
  string drivePhotoAccount="";bool drivePhotoReady=false;DateTime drivePhotoChecked=DateTime.MinValue;
@@ -589,7 +584,7 @@ class MainForm:Form {
  void RefreshMaterialPhoto(string code){
  if(materialPhoto==null)return;
  photoChoose.Enabled=!IsDemo&&(liveRole=="admin"||liveRole=="kho")&&code!="";
- if(photoKey==code){if(code!=""&&!IsDemo){try{string shared=SharedPhotoPath(code);if(shared!=""&&File.Exists(shared)&&(!File.Exists(PhotoPath(code))||File.GetLastWriteTimeUtc(shared)>File.GetLastWriteTimeUtc(PhotoPath(code))))TrySharedPhoto(code);}catch{}if(materialPhoto.Image==null&&!busy){if(TryShowPhoto(PhotoPath(code),"Ảnh cục bộ / bộ nhớ đệm"))return;
+ if(photoKey==code){if(code!=""&&!IsDemo){if(materialPhoto.Image==null)FetchDrivePhoto(code,false);try{string shared=SharedPhotoPath(code);if(shared!=""&&File.Exists(shared)&&(!File.Exists(PhotoPath(code))||File.GetLastWriteTimeUtc(shared)>File.GetLastWriteTimeUtc(PhotoPath(code))))TrySharedPhoto(code);}catch{}if(materialPhoto.Image==null&&!busy){if(TryShowPhoto(PhotoPath(code),"Ảnh cục bộ / bộ nhớ đệm"))return;
 #if MCE_WPF
  var prior=WpfCachedPhoto(code);if(prior!=""&&TryShowPhoto(prior,"Ảnh đã lưu / thư viện dùng chung"))return;
 #endif
@@ -1407,14 +1402,14 @@ if(p=="Chẩn đoán hệ thống"){if(VerifiedAdmin())Diagnostics();else Messag
   if(!CanWrite())return "";
   if(v==null||v.Length!=6||new[]{0,1,2,4}.Any(i=>String.IsNullOrWhiteSpace(v[i])))return "";
   if(stock.Any(r=>String.Equals(r[1].Trim(),v[0],StringComparison.OrdinalIgnoreCase)&&String.Equals(r[2].Trim(),v[3],StringComparison.OrdinalIgnoreCase))){MessageBox.Show("Tên và thông số đã có trong kho.");return "";}
-  if(image!=null&&SharedPhotoRoot()==""&&MessageBox.Show("Chưa kết nối thư mục Drive dùng chung. Nếu lưu, ảnh chỉ được lưu trên máy này. Tiếp tục?","MCE",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return "";
+  
   busy=true;status.Text="Đang tạo mã vật tư trên máy chủ...";string result="";
   try{
    var ret=App.Obj(await backend.Call(await google.Access(true),"addMaterial",new Dictionary<string,object>{{"name",v[0]},{"group",v[1]},{"sub",v[2]},{"spec",v[3]},{"unit",v[4]},{"brand",v[5]}}));
    string code=App.Str(App.Get(ret,"code")).Trim();result=code==""?"(máy chủ xác nhận, cần đồng bộ mã)":code;
    if(image!=null){
     if(!System.Text.RegularExpressions.Regex.IsMatch(code,@"\AMCE-\d+\z",System.Text.RegularExpressions.RegexOptions.IgnoreCase)){MessageBox.Show("Vật tư đã được tạo nhưng chưa nhận được mã hợp lệ. Ảnh chưa gán; đồng bộ rồi chọn ảnh tại tra cứu.");}
-    else try{StorePhoto(image,PhotoPath(code));string shared=SharedPhotoPath(code);if(shared!=""){StorePhoto(image,shared);try{UpdateFriendlyPhoto(code);}catch(Exception ex){MceSafety.Log("friendly-photo",ex);}}else MessageBox.Show("Đã lưu ảnh cục bộ; kết nối thư viện Drive để đồng bộ.");}catch(Exception ex){MceSafety.Log("material-photo-save-failed",ex);MessageBox.Show("Vật tư đã lưu thành công. Ảnh chưa lưu đầy đủ; chọn lại ảnh tại tra cứu. Không tạo lại vật tư.");}
+    else try{UploadDrivePhoto(image,code);StorePhoto(image,PhotoPath(code));}catch(Exception ex){MceSafety.Log("material-photo-save-failed",ex);MessageBox.Show("Vật tư đã lưu thành công. Ảnh chưa lưu đầy đủ; chọn lại ảnh tại tra cứu. Không tạo lại vật tư.");}
    }
    MessageBox.Show("Máy chủ đã xác nhận tạo vật tư: "+result,"MCE");
   }catch(Exception ex){MessageBox.Show(ex.Message+"\nNếu chưa xác nhận, đối soát trên máy chủ trước khi gửi lại.","MCE");}
