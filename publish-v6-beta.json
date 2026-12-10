@@ -1,5 +1,5 @@
 {
-  "version": "6.0.40",
+  "version": "6.0.41",
   "display_version": "V12.2026",
-  "notes": "Direct authenticated Google Drive photo read/write in new shared folder; preserve hashed originals and readable copies; requires Google Drive API and renewed OAuth consent."
+  "notes": "Drive 403 diagnostics and explicit OAuth consent recovery; preserve permissions and selected image on failed upload."
 }
