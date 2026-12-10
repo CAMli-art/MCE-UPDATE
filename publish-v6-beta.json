@@ -1,5 +1,5 @@
 {
-  "version": "6.0.33",
+  "version": "6.0.34",
   "display_version": "V12.2026",
-  "notes": "Dedicated import/export menu queues for saved OCR and transaction drafts, route single-kind image transfers directly to matching queue, retain explicit confirmation and reconciliation."
+  "notes": "Remove separate Nhập kho and Xuất kho sidebar shortcuts; retain transaction entry and OCR transfer functionality."
 }
