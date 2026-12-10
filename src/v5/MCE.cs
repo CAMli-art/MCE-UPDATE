@@ -1437,16 +1437,29 @@ class MultiAI : Form {
  Button AiButton(string name,Action act){var b=new Button{Text=name,AutoSize=true,Height=36,FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(52,70,84),ForeColor=Color.White,Cursor=Cursors.Hand};b.FlatAppearance.BorderColor=Color.FromArgb(51,65,85);b.Click+=(a,e)=>act();return b;}
  void UpdateSource(){sourceLabel.Text=(sourceId==""?"Nguồn: DEMO / chưa cấu hình":"Nguồn: Kho MCE Google Sheets")+" | "+inventory().Length+" vật tư | "+transactions().Length+" giao dịch | "+snapshotStatus();}
 
- void SettingsDialog(){using(var f=new Form{Text="Cấu hình Gemini / Groq",Size=new Size(670,290),StartPosition=FormStartPosition.CenterParent,Font=Font}){
-  var t=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=6,Padding=new Padding(12)};t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,160));t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-  Control[] fields={gem,gm,groq,gr};string[] names={"Gemini API Key","Gemini model","Groq API Key","Groq model"};for(int i=0;i<4;i++){t.RowStyles.Add(new RowStyle(SizeType.Absolute,36));t.Controls.Add(new Label{Text=names[i],Dock=DockStyle.Fill},0,i);fields[i].Dock=DockStyle.Fill;t.Controls.Add(fields[i],1,i);}
-  var info=new Label{Text="Chỉ gửi câu hỏi để phân tích lệnh. Dữ liệu kho được lọc tại máy.",Dock=DockStyle.Fill,AutoSize=true};t.Controls.Add(info,0,4);t.SetColumnSpan(info,2);
-  var save=new Button{Text="Lưu cấu hình",Dock=DockStyle.Fill};save.Click+=(a,e)=>{try{SaveKeys();f.Close();}catch{MessageBox.Show("Không lưu được cấu hình.");}};t.Controls.Add(save,1,5);f.Controls.Add(t);f.ShowDialog(this);foreach(var c in fields)t.Controls.Remove(c);
+ void SettingsDialog(){using(var f=new Form{Text="Cấu hình Gemini / Groq",ClientSize=new Size(720,360),MinimumSize=new Size(660,370),StartPosition=FormStartPosition.CenterParent,Font=new Font("Segoe UI",10),BackColor=Color.White,ForeColor=Color.FromArgb(20,43,61)}){
+  var t=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=7,Padding=new Padding(14)};t.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,155));t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+  string[] values={gem.Text,gm.Text,groq.Text,gr.Text};string[] names={"Gemini API Key","Gemini model","Groq API Key","Groq model"};var fields=new TextBox[4];
+  for(int i=0;i<4;i++){t.RowStyles.Add(new RowStyle(SizeType.Absolute,41));t.Controls.Add(new Label{Text=names[i],Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft},0,i);fields[i]=new TextBox{Text=values[i],Dock=DockStyle.Fill,UseSystemPasswordChar=i==0||i==2,Margin=new Padding(3,8,3,4)};t.Controls.Add(fields[i],1,i);}
+  t.RowStyles.Add(new RowStyle(SizeType.Absolute,36));var show=new CheckBox{Text="Hiện API Key",AutoSize=true};show.CheckedChanged+=(a,e)=>{fields[0].UseSystemPasswordChar=fields[2].UseSystemPasswordChar=!show.Checked;};t.Controls.Add(show,1,4);
+  t.RowStyles.Add(new RowStyle(SizeType.Percent,100));var info=new Label{Text="Chỉ cần Gemini API Key để đọc ảnh. Groq không bắt buộc. Khóa được mã hóa theo tài khoản Windows.",Dock=DockStyle.Fill,ForeColor=Color.FromArgb(20,43,61)};t.Controls.Add(info,0,5);t.SetColumnSpan(info,2);
+  t.RowStyles.Add(new RowStyle(SizeType.Absolute,48));var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,WrapContents=false};var save=new Button{Text="Lưu cấu hình",Width=155,Height=38,BackColor=Color.FromArgb(0,139,100),ForeColor=Color.White,FlatStyle=FlatStyle.Flat};var cancel=new Button{Text="Hủy",Width=90,Height=38,DialogResult=DialogResult.Cancel};buttons.Controls.Add(save);buttons.Controls.Add(cancel);t.Controls.Add(buttons,0,6);t.SetColumnSpan(buttons,2);
+  f.AcceptButton=save;f.CancelButton=cancel;save.Click+=(a,e)=>{
+   var d=new Dictionary<string,object>{{"gem",fields[0].Text.Trim()},{"gm",fields[1].Text.Trim()},{"groq",fields[2].Text.Trim()},{"gr",fields[3].Text.Trim()},{"om",om.Text.Trim()}};
+   if(App.Str(App.Get(d,"gem"))!=""&&App.Str(App.Get(d,"gm"))==""||App.Str(App.Get(d,"groq"))!=""&&App.Str(App.Get(d,"gr"))==""){info.Text="Nhập tên model cho API Key đã điền.";return;}
+   try{SaveAiSettings(settings,d);ApplyAiSettings(ReadAiSettings(settings));MessageBox.Show(f,"Đã lưu và đọc lại cấu hình AI thành công. Chưa kiểm tra kết nối API.","MCE",MessageBoxButtons.OK,MessageBoxIcon.Information);f.DialogResult=DialogResult.OK;f.Close();}
+   catch(Exception ex){info.Text="Không lưu được cấu hình: "+ex.GetType().Name+". Kiểm tra quyền ghi thư mục MCE và tài khoản Windows.";info.ForeColor=Color.Firebrick;}
+  };f.Controls.Add(t);f.ShowDialog(this);
  }}
- void LoadKeys(){try{if(!File.Exists(settings))return;var d=App.Obj(App.Json.DeserializeObject(Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(settings),null,DataProtectionScope.CurrentUser))));gem.Text=App.Str(App.Get(d,"gem"));groq.Text=App.Str(App.Get(d,"groq"));gm.Text=App.Str(App.Get(d,"gm"));gr.Text=App.Str(App.Get(d,"gr"));om.Text=App.Str(App.Get(d,"om"));}catch{}}
- void SaveKeys(){var d=new Dictionary<string,object>{{"gem",gem.Text.Trim()},{"groq",groq.Text.Trim()},{"gm",gm.Text.Trim()},{"gr",gr.Text.Trim()},{"om",om.Text.Trim()}};File.WriteAllBytes(settings,ProtectedData.Protect(Encoding.UTF8.GetBytes(App.Json.Serialize(d)),null,DataProtectionScope.CurrentUser));}
+ static Dictionary<string,object> ReadAiSettings(string path){return App.Obj(App.Json.DeserializeObject(Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(path),null,DataProtectionScope.CurrentUser))));}
+ static void SaveAiSettings(string path,Dictionary<string,object> d){
+  Directory.CreateDirectory(Path.GetDirectoryName(path));string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+  try{File.WriteAllBytes(tmp,ProtectedData.Protect(Encoding.UTF8.GetBytes(App.Json.Serialize(d)),null,DataProtectionScope.CurrentUser));var actual=ReadAiSettings(tmp);if(d.Any(x=>App.Str(App.Get(actual,x.Key))!=App.Str(x.Value)))throw new IOException("AI configuration verification failed");if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);}finally{if(File.Exists(tmp))File.Delete(tmp);}
+ }
+ void ApplyAiSettings(Dictionary<string,object> d){gem.Text=App.Str(App.Get(d,"gem"));groq.Text=App.Str(App.Get(d,"groq"));string g=App.Str(App.Get(d,"gm")),r=App.Str(App.Get(d,"gr")),o=App.Str(App.Get(d,"om"));if(g!="")gm.Text=g;if(r!="")gr.Text=r;if(o!="")om.Text=o;}
+ void LoadKeys(){try{if(File.Exists(settings))ApplyAiSettings(ReadAiSettings(settings));}catch{chat.AppendText("\r\nKhông đọc được cấu hình AI trên tài khoản Windows này. Mở Cài đặt AI để lưu lại.\r\n");}}
+ static bool AiSettingsSelfTest(){string dir=Path.Combine(Path.GetTempPath(),"MCE-AI-test-"+Guid.NewGuid().ToString("N"));try{string p=Path.Combine(dir,"ai-settings.bin");var d=new Dictionary<string,object>{{"gem","test-not-a-real-key"},{"gm","test-model"},{"groq",""},{"gr",""}};SaveAiSettings(p,d);if(App.Str(App.Get(ReadAiSettings(p),"gem"))!="test-not-a-real-key")return false;d["gem"]="updated-test-value";SaveAiSettings(p,d);return App.Str(App.Get(ReadAiSettings(p),"gem"))=="updated-test-value"&&App.Str(App.Get(ReadAiSettings(p),"groq"))=="";}catch{return false;}finally{try{if(Directory.Exists(dir))Directory.Delete(dir,true);}catch{}}}
  
-
  static string Norm(string v){var b=new StringBuilder();foreach(char c in (v??"").ToLowerInvariant().Normalize(NormalizationForm.FormD))if(CharUnicodeInfo.GetUnicodeCategory(c)!=UnicodeCategory.NonSpacingMark)b.Append(c=='đ'?'d':c);return b.ToString().Normalize();}
  bool LocalQuery(string input){
  UpdateSource();string q=Norm(input).Trim();var project=System.Text.RegularExpressions.Regex.Match(q,@"\bq[0-9]{4,}\b");var code=System.Text.RegularExpressions.Regex.Match(q,@"\bmce[- ]?([0-9]+)\b");bool hist=project.Success||q.Contains("xuat nhap")||q.Contains("lich su")||q.Contains("giao dich");bool review=q.Contains("ton am")||q.Contains("doi soat")||q.Contains("trung ma");bool low=q.Contains("can nhap")||q.Contains("het hang")||q.Contains("toi thieu");bool lookup=code.Success||q.StartsWith("tim vat tu")||q.StartsWith("tra cuu")||q.StartsWith("ton kho")||low||review;
@@ -1489,7 +1502,7 @@ class MultiAI : Form {
   }catch{return false;}
  }
  public static bool AssistantSelfTest(){
-  string a,t,b;return ParseAction("{\"action\":\"search_stock\",\"term\":\"taro M8\",\"answer\":\"\"}",out a,out t,out b)&&a=="search_stock"&&t=="taro M8"&&!ParseAction("{\"action\":\"delete\",\"term\":\"MCE-0001\"}",out a,out t,out b)&&!ParseAction("{\"action\":\"print\",\"script\":\"cmd\"}",out a,out t,out b);
+  string a,t,b;return AiSettingsSelfTest()&&ParseAction("{\"action\":\"search_stock\",\"term\":\"taro M8\",\"answer\":\"\"}",out a,out t,out b)&&a=="search_stock"&&t=="taro M8"&&!ParseAction("{\"action\":\"delete\",\"term\":\"MCE-0001\"}",out a,out t,out b)&&!ParseAction("{\"action\":\"print\",\"script\":\"cmd\"}",out a,out t,out b);
  }
  public async void SubmitInline(string text){if(!send.Enabled)return;question.Text=text;await Ask();}
  async Task Ask(){
