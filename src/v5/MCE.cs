@@ -356,6 +356,11 @@ class MainForm:Form {
  }catch{}return "";
  }
  string SharedPhotoPath(string code){string root=SharedPhotoRoot();return root==""?"":Path.Combine(root,Path.GetFileName(PhotoPath(code)));}
+ static string FriendlyPhotoName(string code,string name){var invalid=Path.GetInvalidFileNameChars();string clean=new string((name??"").Select(c=>invalid.Contains(c)||Char.IsControl(c)?'-':c).ToArray()).Trim().TrimEnd('.');if(clean.Length>100)clean=clean.Substring(0,100).TrimEnd(' ','.');return code+" - "+(clean==""?"Vat tu":clean)+".jpg";}
+ string FriendlyPhotoPath(string code){string root=SharedPhotoRoot();if(root==""||!System.Text.RegularExpressions.Regex.IsMatch(code??"",@"\AMCE-(?:MM-)?\d+\z",System.Text.RegularExpressions.RegexOptions.IgnoreCase))return "";var row=stock.FirstOrDefault(x=>x.Length>=7&&String.Equals(x[0],code,StringComparison.OrdinalIgnoreCase));string name=row==null?"":row[1];if(name==""){var m=machines.FirstOrDefault(x=>x.Length>=20&&String.Equals(x[1],code,StringComparison.OrdinalIgnoreCase));if(m!=null)name=m[2];}return name==""?"":Path.Combine(root,FriendlyPhotoName(code,name));}
+ void UpdateFriendlyPhoto(string code){if(!PhotoWriter())return;string src=SharedPhotoPath(code),dest=FriendlyPhotoPath(code);if(src==""||dest==""||!File.Exists(src))return;if(File.Exists(dest)&&File.GetLastWriteTimeUtc(dest)>=File.GetLastWriteTimeUtc(src))return;using(var bmp=ReadPhoto(src))StorePhoto(bmp,dest);}
+ void SyncFriendlyPhotos(IWin32Window owner){if(!PhotoWriter()||SharedPhotoRoot()=="")return;int ok=0,failed=0;foreach(string c in stock.Select(x=>x[0]).Concat(machines.Where(x=>x.Length>=20).Select(x=>x[1])).Distinct(StringComparer.OrdinalIgnoreCase)){try{if(File.Exists(SharedPhotoPath(c))&&FriendlyPhotoPath(c)!=""){UpdateFriendlyPhoto(c);ok++;}}catch{failed++;}}MessageBox.Show(owner,"Đã đối chiếu "+ok+" ảnh có mã; lỗi "+failed+". Giữ nguyên tệp gốc để các phiên bản cũ vẫn đọc được.","MCE");}
+
  bool PhotoWriter(){return !IsDemo&&liveAlias!=""&&(liveRole=="admin"||liveRole=="kho");}
  void MigrateCachedPhotos(string root,IWin32Window owner){
  if(!PhotoWriter()||root==""||!Directory.Exists(root))return;
@@ -382,14 +387,14 @@ class MainForm:Form {
  var migrate=new Button{Dock=DockStyle.Top,Height=36,Text="Chuyển ảnh cũ trên máy này vào Drive mới",Enabled=PhotoWriter()&&root!=""};
  select.Click+=(a,b)=>{using(var d=new FolderBrowserDialog{Description="Chọn thư mục trên Google Drive Desktop tương ứng với link Drive mới",ShowNewFolderButton=false}){if(root!="")d.SelectedPath=root;if(d.ShowDialog(f)!=DialogResult.OK)return;if(MessageBox.Show(f,"Xác nhận đây là thư mục Google Drive đã đồng bộ đúng với link mới:\r\n"+d.SelectedPath,"MCE | Xác nhận thư mục",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;try{App.Save(PhotoShareConfig(),d.SelectedPath);root=d.SelectedPath;info.Text="Thư viện Drive mới: "+PhotoFolderId+"\r\nĐã kết nối: "+root;migrate.Enabled=PhotoWriter();}catch(Exception ex){MessageBox.Show(f,ex.Message);}}};
  migrate.Click+=(a,b)=>{try{MigrateCachedPhotos(root,f);}catch(Exception ex){MessageBox.Show(f,ex.Message);}};
- var refresh=new Button{Dock=DockStyle.Bottom,Height=36,Text="Kiểm tra lại / tải ảnh mới"};refresh.Click+=(a,b)=>{f.DialogResult=DialogResult.OK;};
+ var naming=new Button{Dock=DockStyle.Top,Height=36,Text="Đồng bộ tên ảnh theo mã MCE và tên vật tư",Enabled=PhotoWriter()};naming.Click+=(a,b)=>SyncFriendlyPhotos(f);f.Controls.Add(naming);var refresh=new Button{Dock=DockStyle.Bottom,Height=36,Text="Kiểm tra lại / tải ảnh mới"};refresh.Click+=(a,b)=>{f.DialogResult=DialogResult.OK;};
  f.Controls.Add(migrate);f.Controls.Add(select);f.Controls.Add(link);f.Controls.Add(info);f.Controls.Add(refresh);f.ShowDialog(this);
  string c=photoKey;photoKey="";RefreshMaterialPhoto(c);
  }}
  void SaveApprovedPhoto(Bitmap bmp,string code){
  if(!PhotoWriter())throw new Exception("Không có quyền lưu ảnh.");
  string path=SharedPhotoPath(code);if(path==""||!Directory.Exists(Path.GetDirectoryName(path)))throw new Exception("Chưa kết nối thư mục Google Drive dùng chung. Chọn Thư mục Drive trước.");
- StorePhoto(bmp,path);StorePhoto(bmp,PhotoPath(code));
+ StorePhoto(bmp,path);StorePhoto(bmp,PhotoPath(code));try{UpdateFriendlyPhoto(code);}catch(Exception ex){MceSafety.Log("friendly-photo",ex);}
  }
 
  static string PhotoNameKey(string name){return System.Text.RegularExpressions.Regex.Replace((name??"").Trim(),@"\s+"," ").Normalize(NormalizationForm.FormC);}
@@ -509,7 +514,7 @@ class MainForm:Form {
  f.KeyDown+=(a,b)=>{if(b.Control&&b.KeyCode==Keys.V&&!q.Focused){b.Handled=true;b.SuppressKeyPress=true;paste.PerformClick();}};
  link.Click+=async(a,b)=>{using(var dialog=new Form{Text="Nhập địa chỉ hình ảnh",Width=670,Height=155,StartPosition=FormStartPosition.CenterParent}){var field=new TextBox{Dock=DockStyle.Top};var ok=new Button{Text="Nhận ảnh",Dock=DockStyle.Bottom,DialogResult=DialogResult.OK};dialog.Controls.Add(field);dialog.Controls.Add(ok);dialog.AcceptButton=ok;if(dialog.ShowDialog(f)==DialogResult.OK)await fromUrl(slot(),field.Text);}};
  local.Click+=(a,b)=>{if(importing)return;using(var d=new OpenFileDialog{Multiselect=true,Filter="Ảnh|*.jpg;*.jpeg;*.png;*.bmp;*.gif"}){if(d.ShowDialog(f)!=DialogResult.OK)return;stopSearch();foreach(var p in d.FileNames){int i=slot();try{put(i,ReadPhoto(p),p);choose(i);}catch(Exception e){notice.Text=e.Message;}}}};
- save.Click+=(a,b)=>{try{if(importing||selected<0)return;using(var bmp=new Bitmap(boxes[selected].Image)){if(machine){if(!PhotoWriter())return;string path=MachinePhotoPath(code);if(path=="")return;StorePhoto(bmp,path);string shared=SharedPhotoPath(code);if(shared!="")StorePhoto(bmp,shared);}else if(!SavePhotoWithScope(bmp,code,f))return;}f.DialogResult=DialogResult.OK;}catch(Exception e){MessageBox.Show(e.Message);}};
+ save.Click+=(a,b)=>{try{if(importing||selected<0)return;using(var bmp=new Bitmap(boxes[selected].Image)){if(machine){if(!PhotoWriter())return;string path=MachinePhotoPath(code);if(path=="")return;StorePhoto(bmp,path);string shared=SharedPhotoPath(code);if(shared!=""){StorePhoto(bmp,shared);try{UpdateFriendlyPhoto(code);}catch(Exception ex){MceSafety.Log("friendly-photo",ex);}}}else if(!SavePhotoWithScope(bmp,code,f))return;}f.DialogResult=DialogResult.OK;}catch(Exception e){MessageBox.Show(e.Message);}};
  f.Controls.Add(panel);f.Controls.Add(save);f.Controls.Add(notice);f.Controls.Add(top);f.Shown+=async(a,b)=>await load();try{if(f.ShowDialog(this)==DialogResult.OK){if(machine){wpfHome.RefreshImages();}else if(photoKey==code){photoKey="";RefreshMaterialPhoto(code);}}}finally{generation++;foreach(var b in boxes)if(b.Image!=null){var image=b.Image;b.Image=null;image.Dispose();}}
  }}
  static string ImageKeyPath(){return Path.Combine(App.Home,"image-search-key.bin");}
@@ -1383,7 +1388,7 @@ if(p=="Chẩn đoán hệ thống"){if(VerifiedAdmin())Diagnostics();else Messag
    string code=App.Str(App.Get(ret,"code")).Trim();result=code==""?"(máy chủ xác nhận, cần đồng bộ mã)":code;
    if(image!=null){
     if(!System.Text.RegularExpressions.Regex.IsMatch(code,@"\AMCE-\d+\z",System.Text.RegularExpressions.RegexOptions.IgnoreCase)){MessageBox.Show("Vật tư đã được tạo nhưng chưa nhận được mã hợp lệ. Ảnh chưa gán; đồng bộ rồi chọn ảnh tại tra cứu.");}
-    else try{StorePhoto(image,PhotoPath(code));string shared=SharedPhotoPath(code);if(shared!="")StorePhoto(image,shared);else MessageBox.Show("Đã lưu ảnh cục bộ; kết nối thư viện Drive để đồng bộ.");}catch(Exception ex){MceSafety.Log("material-photo-save-failed",ex);MessageBox.Show("Vật tư đã lưu thành công. Ảnh chưa lưu đầy đủ; chọn lại ảnh tại tra cứu. Không tạo lại vật tư.");}
+    else try{StorePhoto(image,PhotoPath(code));string shared=SharedPhotoPath(code);if(shared!=""){StorePhoto(image,shared);try{UpdateFriendlyPhoto(code);}catch(Exception ex){MceSafety.Log("friendly-photo",ex);}}else MessageBox.Show("Đã lưu ảnh cục bộ; kết nối thư viện Drive để đồng bộ.");}catch(Exception ex){MceSafety.Log("material-photo-save-failed",ex);MessageBox.Show("Vật tư đã lưu thành công. Ảnh chưa lưu đầy đủ; chọn lại ảnh tại tra cứu. Không tạo lại vật tư.");}
    }
    MessageBox.Show("Máy chủ đã xác nhận tạo vật tư: "+result,"MCE");
   }catch(Exception ex){MessageBox.Show(ex.Message+"\nNếu chưa xác nhận, đối soát trên máy chủ trước khi gửi lại.","MCE");}
