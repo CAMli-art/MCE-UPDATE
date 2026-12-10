@@ -1,5 +1,5 @@
 {
-  "version": "6.0.17",
+  "version": "6.0.18",
   "display_version": "V12.2026",
-  "notes": "Direct stock posting without confirmation, code/name matching only for material identity, editable transaction spec and unit sent to server, default project, per-request uncertain-write isolation instead of global admin reconciliation."
+  "notes": "Show actual server rejection and request ID, recover failed draft via live journal and history instead of administrator confirmation, protect against repeated writes."
 }
