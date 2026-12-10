@@ -1327,6 +1327,15 @@ if(p=="Chẩn đoán hệ thống"){if(VerifiedAdmin())Diagnostics();else Messag
  string MachineCachedPhoto(string code){if(IsDemo||liveAlias=="")return "";string local=MachinePhotoPath(code);if(local=="")return "";try{string shared=SharedPhotoPath(code);if(shared!=""&&File.Exists(shared)&&(!File.Exists(local)||File.GetLastWriteTimeUtc(shared)>File.GetLastWriteTimeUtc(local)))return shared;}catch{}return local;}
  readonly HashSet<string> machinePhotoBusy=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
  readonly Dictionary<string,DateTime> machinePhotoAttempts=new Dictionary<string,DateTime>(StringComparer.OrdinalIgnoreCase);
+ void EditMachineDetails(string code){
+  if(!CanWrite())return;var matches=machines.Where(x=>x.Length>=20&&x[1]==code).ToArray();if(matches.Length!=1){MessageBox.Show("Chọn một mã máy hợp lệ, không trùng.");return;}var row=matches[0];
+  using(var f=new Form{Text="MCE | Sửa thông tin máy "+code,StartPosition=FormStartPosition.CenterParent,Size=new Size(780,680),MinimumSize=new Size(620,460),Font=new Font("Segoe UI",10),BackColor=Color.White}){
+   var fields=new TableLayoutPanel{Dock=DockStyle.Fill,AutoScroll=true,ColumnCount=2,Padding=new Padding(12)};fields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,205));fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));var boxes=new List<TextBox>();
+   for(int i=2;i<20;i++){var label=new Label{Text=machineHeaders[i],AutoSize=true,Anchor=AnchorStyles.Left};var field=new TextBox{Text=row[i],Dock=DockStyle.Fill,Margin=new Padding(4),ReadOnly=true};fields.RowStyles.Add(new RowStyle(SizeType.Absolute,35));fields.Controls.Add(label,0,i-2);fields.Controls.Add(field,1,i-2);boxes.Add(field);}
+   var foot=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=72,Padding=new Padding(6),WrapContents=true};
+   foot.Controls.Add(new Label{Text="Dữ liệu máy lấy từ Google Sheets. Mở bảng gốc để sửa và đồng bộ lại.",AutoSize=true,ForeColor=navy});foot.Controls.Add(CleanButton("Mở danh mục Google Sheets",()=>{Process.Start(new ProcessStartInfo("https://docs.google.com/spreadsheets/d/"+Uri.EscapeDataString(sheetId)+"/edit"){UseShellExecute=true});}));foot.Controls.Add(CleanButton("Đổi ảnh",()=>SuggestMaterialPhotos(code)));foot.Controls.Add(CleanButton("Đóng",()=>f.Close()));f.Controls.Add(fields);f.Controls.Add(foot);f.ShowDialog(this);
+  }
+ }
  void MachineChoosePhoto(string code){
   if(!CanWrite())return;string path=MachinePhotoPath(code);if(path=="")return;
   using(var d=new OpenFileDialog{Filter="Ảnh JPG / PNG|*.jpg;*.jpeg;*.png;*.bmp"})if(d.ShowDialog(this)==DialogResult.OK)try{using(var b=ReadPhoto(d.FileName))StorePhoto(b,path);wpfHome.RefreshImages();}catch(Exception e){MessageBox.Show(e.Message);}
@@ -1393,6 +1402,7 @@ if(p=="Chẩn đoán hệ thống"){if(VerifiedAdmin())Diagnostics();else Messag
   if(wpfHome.MaterialEntry!=null){if(p=="Thêm vật tư")return;if(!wpfHome.MaterialEntry.CanClose())return;wpfHome.HideMaterial();}
   if(wpfHome.Intake!=null){if(p=="Nhập từ ảnh")return;if(!wpfHome.Intake.CanClose())return;wpfHome.HideIntake();}
   if(p=="Đồng bộ ngay"){SyncNow();return;}
+  if(p.StartsWith("WPF:machine-edit:")){EditMachineDetails(p.Substring(17));return;}
   if(p.StartsWith("WPF:machine-photo:")){SuggestMaterialPhotos(p.Substring(18));return;}
   if(p.StartsWith("WPF:machine-online:")){SuggestMaterialPhotos(p.Substring(19));return;}
   if(p.StartsWith("WPF:machine-auto:")){MachineFindPhoto(p.Substring(17),false);return;}
