@@ -1,5 +1,5 @@
 {
-  "version": "6.0.20",
+  "version": "6.0.21",
   "display_version": "V12.2026",
-  "notes": "Unify manual and draft transaction retry; exact request journal lookup, replay original request ID, distinguish server replies and network uncertainty, avoid duplicate global blocks; add regression tests."
+  "notes": "Sort MCE code dropdown in numeric descending order; preserve name ordering, entry rules and stock data; add regression test."
 }
