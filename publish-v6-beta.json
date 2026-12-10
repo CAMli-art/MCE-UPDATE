@@ -1,5 +1,5 @@
 {
-  "version": "6.0.25",
+  "version": "6.0.26",
   "display_version": "V12.2026",
-  "notes": "Spreadsheet-style stock entry and history, full-screen multi-row input, catalog lookup, clipboard paste/copy, editable quantity/project/type, durable drafts, bulk posting with stock checks. Legacy transfer workflow unchanged."
+  "notes": "Remove redundant stock entry panel from history; spreadsheet is primary manual entry, direct import/export shortcuts open spreadsheet; saved image drafts use separate editor, preserve search and history. Add layout regression assertion."
 }
