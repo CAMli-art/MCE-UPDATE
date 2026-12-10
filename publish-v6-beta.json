@@ -1,5 +1,5 @@
 {
-  "version": "6.0.23",
+  "version": "6.0.24",
   "display_version": "V12.2026",
-  "notes": "Gemini image intake uses synchronized MCE catalog (code, name, spec, unit, brand only); validates suggested codes locally, prioritizes exact model, distinguishes ambiguous matches, regression tests."
+  "notes": "Excel-style multi-row selection and copy, bulk export from history with editable quantities/project/notes, paste from Excel, aggregate stock validation, durable drafts and per-row posting; fix Gemini model token regression from 6.0.23."
 }
