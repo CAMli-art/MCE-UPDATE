@@ -1,5 +1,5 @@
 {
-  "version": "6.0.15",
+  "version": "6.0.16",
   "display_version": "V12.2026",
-  "notes": "Fix Gemini/Groq settings save dialog, masked keys, optional Groq, encrypted atomic save with read-back and Windows persistence regression test."
+  "notes": "Explicit stock posting for selected drafts, exact validation reason, confirmed catalog matching, persisted reconciliation details and history refresh after successful server write."
 }
