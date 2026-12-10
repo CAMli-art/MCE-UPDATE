@@ -1,5 +1,5 @@
 {
-  "version": "6.0.35",
+  "version": "6.0.36",
   "display_version": "V12.2026",
-  "notes": "Move Google sync, Google configuration, backend configuration and diagnostics into authenticated account settings; simplify side navigation."
+  "notes": "Machine catalog uses four-image picker with model search, local files, clipboard, URL and per-machine shared Drive image selection."
 }
