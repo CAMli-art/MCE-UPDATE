@@ -1,5 +1,5 @@
 {
-  "version": "6.0.26",
+  "version": "6.0.27",
   "display_version": "V12.2026",
-  "notes": "Remove redundant stock entry panel from history; spreadsheet is primary manual entry, direct import/export shortcuts open spreadsheet; saved image drafts use separate editor, preserve search and history. Add layout regression assertion."
+  "notes": "Copy selected history rows directly into stock-entry spreadsheet; full-row clipboard mapping with Vietnamese quantity parsing, configurable copied transaction type, correct column widths, readable wrapped rows, maximized form and organized toolbars."
 }
