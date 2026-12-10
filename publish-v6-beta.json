@@ -1,5 +1,5 @@
 {
-  "version": "6.0.37",
+  "version": "6.0.38",
   "display_version": "V12.2026",
-  "notes": "Fix material online image action: open existing image picker independently of legacy server photoGet capability, preserve write permissions and shared Drive saving."
+  "notes": "Machine detail edit shortcut, double-click photo picker, authoritative Google Sheets editing link; direct machine metadata writes require server support."
 }
