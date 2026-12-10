@@ -1,5 +1,5 @@
 {
-  "version": "6.0.16",
+  "version": "6.0.17",
   "display_version": "V12.2026",
-  "notes": "Explicit stock posting for selected drafts, exact validation reason, confirmed catalog matching, persisted reconciliation details and history refresh after successful server write."
+  "notes": "Direct stock posting without confirmation, code/name matching only for material identity, editable transaction spec and unit sent to server, default project, per-request uncertain-write isolation instead of global admin reconciliation."
 }
