@@ -1027,9 +1027,9 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
    MceSafety.ReleaseUncertainTransaction(id);return "APPLIED";
   }
   if(hits.Length>0)throw new Exception("Máy chủ còn lưu trạng thái "+App.At(hits[0],5)+". Mã yêu cầu: "+id);
-  DateTime latest=DateTime.MinValue;foreach(var record in records){DateTime t;if(!DateTime.TryParse(record.Split(new[]{" | "},StringSplitOptions.None)[2],CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out t))throw new Exception("Không đọc được thời gian yêu cầu cũ.");if(t.ToUniversalTime()>latest)latest=t.ToUniversalTime();}
-  if(DateTime.UtcNow-latest<TimeSpan.FromMinutes(10))throw new Exception("Yêu cầu trước chưa rõ kết quả và mới gửi dưới 10 phút; chưa gửi lại để tránh cộng tồn hai lần. Mã: "+id);
-  if(all[2].Any(x=>SameTransaction(x,data)))throw new Exception("Lịch sử có giao dịch giống nội dung. Không tự ghi lại khi chưa xác định được dòng đã ghi.");
+  DateTime latest=DateTime.MinValue,earliest=DateTime.MaxValue;bool latestReplied=false;foreach(var record in records){var parts=record.Split(new[]{" | "},StringSplitOptions.None);DateTime t;if(!DateTime.TryParse(parts[2],CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out t))throw new Exception("Không đọc được thời gian yêu cầu cũ.");t=t.ToUniversalTime();if(t>latest){latest=t;latestReplied=parts.Length==5&&parts[3]=="server-replied";}if(t<earliest)earliest=t;}
+  if(!latestReplied&&DateTime.UtcNow-latest<TimeSpan.FromMinutes(10))throw new Exception("Máy chủ chưa trả kết quả; chỉ gửi lại sau khi loại trừ xử lý chậm. Mã: "+id);
+  if(all[2].Any(x=>{if(!SameTransaction(x,data))return false;DateTime day;return !DateTime.TryParseExact(App.At(x,0).Trim(),new[]{"d/M/yyyy","dd/MM/yyyy","d/M/yy","dd/MM/yy","yyyy-MM-dd","d/M/yyyy H:mm:ss","dd/MM/yyyy HH:mm:ss"},CultureInfo.InvariantCulture,DateTimeStyles.None,out day)||day.Date>=earliest.ToLocalTime().Date.AddDays(-1);}))throw new Exception("Lịch sử có giao dịch giống nội dung trong thời gian gửi. Không tự ghi lại khi chưa xác định được dòng đã ghi.");
   return id;
  }
  async Task RecoverDraft(ImageEntry.Row row){
