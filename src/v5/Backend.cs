@@ -12,6 +12,7 @@ using System.Security.Cryptography;
 using System.Globalization;
 using System.Threading;
 class TimedClient:WebClient { protected override WebRequest GetWebRequest(Uri address){var r=base.GetWebRequest(address);r.Timeout=40000;var h=r as HttpWebRequest;if(h!=null)h.ReadWriteTimeout=40000;return r;} }
+class UncertainWriteException:Exception { public UncertainWriteException(string message,Exception inner):base(message,inner){} }
 class Backend {
  string path=Path.Combine(App.Home,"service_url.txt");
  public string Url {get{try{return File.Exists(path)?App.Read(path).Trim():"";}catch{return "";}}}
@@ -37,7 +38,7 @@ class Backend {
    try{
     var result=await Send(u,token,action,data,id);
     MceSafety.CompletePending(id);MceSafety.Log("write-confirmed",null);return result;
-   }catch(Exception e){MceSafety.Log("write-unconfirmed",e);try{MceSafety.ArchivePending();}catch(Exception logError){MceSafety.Log("pending-archive-failed",logError);}throw new Exception("Chưa biết kết quả yêu cầu "+id+". Kiểm tra lịch sử của dòng này trước khi gửi lại. Các giao dịch khác vẫn được phép.",e);}
+   }catch(Exception e){MceSafety.Log("write-unconfirmed",e);try{MceSafety.ArchivePending();}catch(Exception logError){MceSafety.Log("pending-archive-failed",logError);}throw new UncertainWriteException("Chưa biết kết quả yêu cầu "+id+". Kiểm tra lịch sử của dòng này trước khi gửi lại. Các giao dịch khác vẫn được phép.",e);}
   }
  }
  async Task<object> Send(string u,string token,string action,Dictionary<string,object> data,string id){
