@@ -1,5 +1,5 @@
 {
-  "version": "6.0.38",
+  "version": "6.0.39",
   "display_version": "V12.2026",
-  "notes": "Machine detail edit shortcut, double-click photo picker, authoritative Google Sheets editing link; direct machine metadata writes require server support."
+  "notes": "Readable Drive photo filenames by MCE code and material or machine name; auto-create on approved image save and manual backfill existing images without deleting legacy files."
 }
