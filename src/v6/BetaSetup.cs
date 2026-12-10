@@ -14,7 +14,7 @@ class BetaSetup {
   string exe=Path.Combine(dir,"MCE.Client.exe");File.WriteAllBytes(exe,bytes);File.WriteAllBytes(Path.Combine(dir,"channel.json"),channel);File.WriteAllBytes(Path.Combine(dir,"MCE.BetaUpdater.exe"),updater);
   string desktop=Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
   Shortcut(Path.Combine(desktop,"MCE V12.2026 - DEMO.lnk"),exe,"--beta-demo");
-  Shortcut(Path.Combine(desktop,"MCE V12.2026.lnk"),exe,"");
+  Shortcut(Path.Combine(desktop,"MCE V12.2026.lnk"),Path.Combine(dir,"MCE.BetaUpdater.exe"),"");
   if(MessageBox.Show("Đã cài V12.2026. Mở bản DEMO ngay?","MCE",MessageBoxButtons.YesNo,MessageBoxIcon.Information)==DialogResult.Yes)Process.Start(new ProcessStartInfo(exe,"--beta-demo"){WorkingDirectory=dir});
  }catch(Exception e){if(Array.IndexOf(args,"--self-test")<0)MessageBox.Show("Cài đặt chưa hoàn tất: "+e.Message,"MCE V12.2026",MessageBoxButtons.OK,MessageBoxIcon.Error);Environment.ExitCode=2;}}
 }
