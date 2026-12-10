@@ -1739,6 +1739,12 @@ sealed class ImageEntry:Form {
   return System.Text.RegularExpressions.Regex.Replace(s,@"\s*([/,;|()-])\s*","$1");
  }
  static string UnitKey(string text){string s=ImageKey(text);return new[]{"m","met","meter","metre"}.Contains(s)?"met":s;}
+ static string CompactSpec(string text){string s=ImageKey(text);s=System.Text.RegularExpressions.Regex.Replace(s,@"(?<=\d),(?=\d)",".");return System.Text.RegularExpressions.Regex.Replace(s,@"[^\p{L}\p{Nd}.]","");}
+ static string[] UniqueSpecMatch(IEnumerable<string[]> materials,string name,string spec,string unit){
+  string n=CompactSpec(name),p=CompactSpec(spec),u=UnitKey(unit);if(p.Length<5||!p.Any(Char.IsDigit)||!p.Any(Char.IsLetter))return null;
+  var all=CatalogRows(materials);var hits=all.Where(x=>{string q=CompactSpec(x[2]),k=CompactSpec(x[1]),brand=CompactSpec(x[6]);if(u!=""&&UnitKey(x[5])!=u)return false;return q==p||k==p||k+q==p||(brand!=""&&(q+brand==p||brand+q==p));}).ToArray();
+  return hits.Length==1?hits[0]:null;
+ }
  static string[] MatchImage(IEnumerable<string[]> materials,string name,string spec,string unit){
   string n=ImageKey(name),p=ImageKey(spec),u=UnitKey(unit);if(n=="")return null;
   var all=materials.Where(x=>x!=null&&x.Length>=12&&ImageKey(x[1])!="").ToArray();
@@ -1759,7 +1765,7 @@ sealed class ImageEntry:Form {
  static int CandidateScore(Row row,string[] item){
   string n=ImageKey(row.SourceName),p=ImageKey(row.SourceSpec),u=UnitKey(row.SourceUnit);string name=ImageKey(item[1]),spec=ImageKey(item[2]);var terms=Tokens(n+" "+p);var target=new HashSet<string>(Tokens(name+" "+spec));
   int overlap=terms.Count(t=>target.Contains(t));int model=ModelTokens(row.SourceName+" "+row.SourceSpec).Intersect(ModelTokens(item[1]+" "+item[2])).Count();bool suggested=!String.IsNullOrWhiteSpace(row.SuggestedCode)&&CodeKey(row.SuggestedCode)==CodeKey(item[0]);if(overlap==0&&model==0&&!suggested)return 0;
-  return model*1000+(suggested?250:0)+overlap*10+(n==name?100:0)+(p!=""&&p==spec?60:0)+(u!=""&&u==UnitKey(item[5])?5:0);
+  return model*1000+(CompactSpec(row.SourceSpec)!=""&&CompactSpec(row.SourceSpec)==CompactSpec(item[2])?1500:0)+(suggested?250:0)+overlap*10+(n==name?100:0)+(p!=""&&p==spec?60:0)+(u!=""&&u==UnitKey(item[5])?5:0);
  }
  internal static List<string[]> Suggestions(Row row,List<string[]> materials){
   return CatalogRows(materials).Select(x=>new{Item=x,Score=CandidateScore(row,x)}).Where(x=>x.Score>0).OrderByDescending(x=>x.Score).ThenBy(x=>x.Item[1]).Take(100).Select(x=>x.Item).ToList();
@@ -1772,10 +1778,10 @@ sealed class ImageEntry:Form {
    var ai=line.Split('\t');
    if((ai.Length==7||ai.Length==8)&&ai[0]=="AI"&&ai[ai.Length-1]=="END"){
     string name=ai[1].Trim(),spec=ai[2].Trim(),unit=ai[3].Trim();
-    var match=MatchImage(materials,name,spec,unit);var modelMatch=UniqueModelMatch(materials,name,spec,unit);if(match==null)match=modelMatch;else if(modelMatch!=null&&CodeKey(match[0])!=CodeKey(modelMatch[0]))match=null;
+    var match=MatchImage(materials,name,spec,unit);if(match==null)match=UniqueSpecMatch(materials,name,spec,unit);var modelMatch=UniqueModelMatch(materials,name,spec,unit);if(match==null)match=modelMatch;else if(modelMatch!=null&&CodeKey(match[0])!=CodeKey(modelMatch[0]))match=null;
     string proposed=ai.Length==8?ai[6].Trim():"";var suggestion=String.IsNullOrWhiteSpace(proposed)?null:Exact(materials,proposed);if(EligibleCatalog(suggestion))r.SuggestedCode=suggestion[0];
     r.Source=name+" | "+spec+" | "+unit+" | SL: "+ai[4].Trim();r.SourceName=name;r.SourceUnit=unit;r.SourceSpec=spec;
-    if(match!=null&&ai[5].Trim()==""&&(r.SuggestedCode==""||CodeKey(r.SuggestedCode)==CodeKey(match[0]))){r.Code=match[0];r.AutoMatched=true;}
+    if(match!=null&&(r.SuggestedCode==""||CodeKey(r.SuggestedCode)==CodeKey(match[0]))&&(ai[5].Trim()==""||UniqueSpecMatch(materials,name,spec,unit)==match)){r.Code=match[0];r.AutoMatched=true;}
     r.Qty=NormalQty(ai[4]);r.Note=ai[5].Trim();
     if(System.Text.RegularExpressions.Regex.IsMatch(ai[4].Trim(),@"^\d{1,3}[.,]\d{3}$")){r.Qty="";r.Note=("SL ảnh "+ai[4].Trim()+" có thể là hàng nghìn hoặc thập phân; xác nhận lại. "+r.Note).Trim();}
     if(r.Code=="")r.Note=((r.SuggestedCode!=""?"Gemini gợi ý "+r.SuggestedCode+"; cần kiểm tra. ":"")+"Đối chiếu tên, thông số, ĐVT. "+r.Note).Trim();
@@ -1814,7 +1820,7 @@ sealed class ImageEntry:Form {
   var ai=Parse("AI\tVòng bi\t6205\tCái\t2\t\tEND\nAI\tVòng bi\t6205\tHộp\t2\t\tEND\nAI\tVòng bi\t6205\tCái\t\tKhông rõ SL\tEND",m,"NHẬP","Xưởng");
   var ambiguous=Parse("AI\tCáp\t0.75\tMét\t1.000\t\tEND",m,"NHẬP","Xưởng");
   var variant=Parse("AI\tVONG BI\t6205\tCai\t2\t\tEND",m,"NHẬP","Xưởng");var many=new List<string[]>(m);many.Add(new[]{"MCE-0009","Vòng bi","6206","","","Cái","","","","","3","ĐỦ HÀNG"});var split=Parse("AI\tVòng bi\t\tCái\t2\t\tEND",many,"NHẬP","Xưởng");var wrong=Parse("AI\tVòng bi\t6207\tCái\t2\t\tEND",many,"NHẬP","Xưởng");var dup=new List<string[]>(m);dup.Add((string[])m[0].Clone());
-  var electrical=new List<string[]>{new[]{"MCE-0780","Biến tần","ATV320U75N4C – 7.5kW","","","Cái","Schneider","","","","1","ĐỦ HÀNG"},new[]{"MCE-0781","Biến tần","ATV320U55N4C – 5.5kW","","","Cái","Schneider","","","","1","ĐỦ HÀNG"}};var matchedModel=Parse("AI\tDrive Schneider ATV320U75N4C\t400V\tCái\t2\t\tMCE-0780\tEND",electrical,"NHẬP","Xưởng");var badModel=Parse("AI\tDrive Schneider ATV320U75N4C\t400V\tCái\t2\t\tMCE-0781\tEND",electrical,"NHẬP","Xưởng");var unknownModel=Parse("AI\tDrive\tATV320U99N4C\tCái\t2\t\tMCE-9999\tEND",electrical,"NHẬP","Xưởng");return matchedModel[0].Code=="MCE-0780"&&badModel[0].Code==""&&unknownModel[0].Code==""&&unknownModel[0].SuggestedCode==""&&UniqueModelMatch(electrical,"Drive","400VAC","Cái")==null&&CatalogContext(electrical).Contains("ATV320U75N4C")&&variant.Count==1&&variant[0].AutoMatched&&variant[0].Code=="MCE-0007"&&split[0].Code==""&&wrong[0].Code==""&&Suggestions(wrong[0],many).Count>0&&MatchImage(dup,"Vòng bi","6205","Cái")==null&&ambiguous.Count==1&&ambiguous[0].Qty==""&&ambiguous[0].SourceUnit=="Mét"&&ai.Count==3&&ai[0].Code=="MCE-0007"&&ai[0].Qty=="2"&&ai[1].Code==""&&ai[2].Code==""&&ai[2].Qty==""&&r.Count==5&&r[0].Code=="MCE-0007"&&r[0].Qty=="2"&&r[1].Code=="MCE-0008"&&r[1].Qty=="1"&&r[2].Qty==""&&r[3].Qty=="1.5"&&r[4].Code==""&&Problem(r[0],m)=="CHỜ XÁC NHẬN"&&Problem(new Row{Code="MCE-0008",Qty="3",Kind="XUẤT",Project="Xưởng"},m)=="Không đủ tồn kho";
+  var electrical=new List<string[]>{new[]{"MCE-0780","Biến tần","ATV320U75N4C – 7.5kW","","","Cái","Schneider","","","","1","ĐỦ HÀNG"},new[]{"MCE-0781","Biến tần","ATV320U55N4C – 5.5kW","","","Cái","Schneider","","","","1","ĐỦ HÀNG"}};var matchedModel=Parse("AI\tDrive Schneider ATV320U75N4C\t400V\tCái\t2\t\tMCE-0780\tEND",electrical,"NHẬP","Xưởng");var badModel=Parse("AI\tDrive Schneider ATV320U75N4C\t400V\tCái\t2\t\tMCE-0781\tEND",electrical,"NHẬP","Xưởng");var unknownModel=Parse("AI\tDrive\tATV320U99N4C\tCái\t2\t\tMCE-9999\tEND",electrical,"NHẬP","Xưởng");var wire=new List<string[]>{new[]{"MCE-TEST-1","Dây điện CV","CV 6 - 0.6/1kV Lion (Đen)","","","Mét","Lion","","","","100","ĐỦ HÀNG"},new[]{"MCE-TEST-2","Dây điện VCm","VCm -0.75-300/500V Lion (Xanh)","","","Mét","Lion","","","","100","ĐỦ HÀNG"}};var wireRead=Parse("AI\tCV 6 - 0.6/1kV Lion (Đen)\tCV6-0,6/1kV Lion (Đen)\tMét\t100\t\tEND",wire,"NHẬP","Xưởng");return wireRead.Count==1&&wireRead[0].Code=="MCE-TEST-1"&&UniqueSpecMatch(wire,"Dây điện","CV6-0.6/1kV Lion (Xanh)","Mét")==null&&matchedModel[0].Code=="MCE-0780"&&badModel[0].Code==""&&unknownModel[0].Code==""&&unknownModel[0].SuggestedCode==""&&UniqueModelMatch(electrical,"Drive","400VAC","Cái")==null&&CatalogContext(electrical).Contains("ATV320U75N4C")&&variant.Count==1&&variant[0].AutoMatched&&variant[0].Code=="MCE-0007"&&split[0].Code==""&&wrong[0].Code==""&&Suggestions(wrong[0],many).Count>0&&MatchImage(dup,"Vòng bi","6205","Cái")==null&&ambiguous.Count==1&&ambiguous[0].Qty==""&&ambiguous[0].SourceUnit=="Mét"&&ai.Count==3&&ai[0].Code=="MCE-0007"&&ai[0].Qty=="2"&&ai[1].Code==""&&ai[2].Code==""&&ai[2].Qty==""&&r.Count==5&&r[0].Code=="MCE-0007"&&r[0].Qty=="2"&&r[1].Code=="MCE-0008"&&r[1].Qty=="1"&&r[2].Qty==""&&r[3].Qty=="1.5"&&r[4].Code==""&&Problem(r[0],m)=="CHỜ XÁC NHẬN"&&Problem(new Row{Code="MCE-0008",Qty="3",Kind="XUẤT",Project="Xưởng"},m)=="Không đủ tồn kho";
  }
  public static void CapturePreview(string output){
   var m=new List<string[]>{new[]{"MCE-TEST-01","Vòng bi mẫu","6205","","","Cái","","","","","10","ĐỦ HÀNG"}};
