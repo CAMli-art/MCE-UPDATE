@@ -1,5 +1,5 @@
 {
-  "version": "6.0.19",
+  "version": "6.0.20",
   "display_version": "V12.2026",
-  "notes": "Immediate startup/manual update check and independent 15-second version polling, verified updater self-refresh, build and update status visible in workspace, no cache, preserve pending data."
+  "notes": "Unify manual and draft transaction retry; exact request journal lookup, replay original request ID, distinguish server replies and network uncertainty, avoid duplicate global blocks; add regression tests."
 }
