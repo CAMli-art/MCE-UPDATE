@@ -1,5 +1,5 @@
 {
-  "version": "6.0.29",
+  "version": "6.0.30",
   "display_version": "V12.2026",
-  "notes": "Image intake automatically fills embedded stock-entry spreadsheet with separate name, spec, unit, quantity, project, operator, balance and selected-row draft transfer."
+  "notes": "Image intake selected unmatched rows can open prefilled material creation forms; check duplicates, confirm each new code, and retain stock transaction separately. Fix image preview table height."
 }
