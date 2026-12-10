@@ -466,18 +466,18 @@ class MainForm:Form {
  }
  using(var ms=new MemoryStream(DownloadPhoto(url)))return DecodePhoto(ms);
  }
- void SuggestMaterialPhotos(){
- if(!PhotoWriter()||photoKey=="")return;
- string code=photoKey;var row=stock.FirstOrDefault(x=>x.Length>=7&&x[0]==code);if(row==null)return;
+ void SuggestMaterialPhotos(string machineCode=null){
+ if(!PhotoWriter())return;bool machine=!String.IsNullOrWhiteSpace(machineCode);
+ string code=machine?machineCode:photoKey;if(code=="")return;var row=machine?machines.FirstOrDefault(x=>x.Length>=20&&x[1]==code):stock.FirstOrDefault(x=>x.Length>=7&&x[0]==code);if(row==null)return;
  using(var f=new Form{Text="Chọn ảnh tham khảo | "+code,Width=920,Height=660,StartPosition=FormStartPosition.CenterParent,KeyPreview=true,TopMost=true}){
  var top=new FlowLayoutPanel{Dock=DockStyle.Top,Height=98,WrapContents=true};
- var q=new TextBox{Width=390,Text=String.Join(" ",new[]{row[1],row[2],row[6]}.Where(x=>!String.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase))};
+ var q=new TextBox{Width=390,Text=String.Join(" ",(machine?new[]{row[4],row[5],row[2]}:new[]{row[1],row[2],row[6]}).Where(x=>!String.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase))};
  var find=new Button{Text="Tìm 4 ảnh",AutoSize=true};var local=new Button{Text="Thêm ảnh từ máy",AutoSize=true};var web=new Button{Text="Google Images",AutoSize=true};var api=new Button{Text="API ảnh",AutoSize=true};api.Click+=(a,b)=>ConfigureImageSearch();
  var paste=new Button{Text="Dán ảnh / link (Ctrl+V)",AutoSize=true};var link=new Button{Text="Nhập link ảnh",AutoSize=true};var pin=new CheckBox{Text="Luôn nổi",Checked=true,AutoSize=true};pin.CheckedChanged+=(a,b)=>f.TopMost=pin.Checked;
  top.Controls.AddRange(new Control[]{q,find,local,web,api,paste,link,pin,new Label{Text="Kéo ảnh từ trình duyệt vào ô bên dưới; chọn ảnh rồi lưu.",AutoSize=true,Padding=new Padding(3,6,0,0)}});
  var panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=2};for(int i=0;i<2;i++){panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));panel.RowStyles.Add(new RowStyle(SizeType.Percent,50));}
  var boxes=new PictureBox[4];var paths=new string[4];int selected=-1,generation=0;bool importing=false;
- var notice=new Label{Dock=DockStyle.Bottom,Height=44,Text="Ảnh tham khảo: kiểm tra đúng loại và thông số trước khi lưu."};var save=new Button{Dock=DockStyle.Bottom,Height=36,Text="Lưu ảnh vào Drive / áp dụng cùng tên",Enabled=false};
+ var notice=new Label{Dock=DockStyle.Bottom,Height=44,Text="Ảnh tham khảo: kiểm tra đúng loại và thông số trước khi lưu."};var save=new Button{Dock=DockStyle.Bottom,Height=36,Text=machine?"Lưu ảnh cho mã máy đã chọn":"Lưu ảnh vào Drive / áp dụng cùng tên",Enabled=false};
  Action<int> choose=i=>{if(boxes[i].Image==null)return;selected=i;for(int j=0;j<4;j++)boxes[j].BackColor=j==i?Color.Orange:Color.White;save.Enabled=!importing;notice.Text="Đang chọn ảnh "+(i+1)+" — nhấn Lưu để đồng bộ.";};
  Action<int,Bitmap,string> put=(i,bmp,source)=>{var old=boxes[i].Image;boxes[i].Image=bmp;if(old!=null)old.Dispose();paths[i]=source;};
  Func<int> slot=()=>{int i=Array.FindIndex(boxes,x=>x.Image==null);return i>=0?i:(selected>=0?selected:3);};
@@ -500,7 +500,7 @@ class MainForm:Form {
  for(int i=0;i<4;i++){int j=i;boxes[i]=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,BorderStyle=BorderStyle.FixedSingle,BackColor=Color.White,Cursor=Cursors.Hand,Margin=new Padding(6),AllowDrop=true};boxes[i].Click+=(a,b)=>choose(j);boxes[i].DragEnter+=(a,b)=>{b.Effect=importing?DragDropEffects.None:((b.AllowedEffect&DragDropEffects.Copy)!=0?DragDropEffects.Copy:DragDropEffects.None);};boxes[i].DragDrop+=async(a,b)=>await import(j,b.Data);panel.Controls.Add(boxes[i],i%2,i/2);}
  Action clear=()=>{selected=-1;save.Enabled=false;for(int i=0;i<4;i++){var old=boxes[i].Image;boxes[i].Image=null;if(old!=null)old.Dispose();paths[i]="";boxes[i].BackColor=Color.White;}};
  Func<Task> load=async()=>{if(importing)return;int run=++generation;find.Enabled=false;local.Enabled=false;clear();notice.Text="Đang tìm ảnh tham khảo...";try{
- string searchText=q.Text;var results=await Task.Run(()=>FindPhotoCandidates(code,searchText,row));int i=0;foreach(var url in results){if(i>=4||f.IsDisposed||run!=generation)break;try{var bmp=await Task.Run(()=>ReadLinkedPhoto(url));if(f.IsDisposed||run!=generation){bmp.Dispose();break;}put(i,bmp,url);i++;}catch{}}
+ string searchText=q.Text;var results=await Task.Run(()=>machine?FindMachinePhotoCandidates(searchText):FindPhotoCandidates(code,searchText,row));int i=0;foreach(var url in results){if(i>=4||f.IsDisposed||run!=generation)break;try{var bmp=await Task.Run(()=>ReadLinkedPhoto(url));if(f.IsDisposed||run!=generation){bmp.Dispose();break;}put(i,bmp,url);i++;}catch{}}
  if(!f.IsDisposed&&run==generation)notice.Text="Tìm được "+i+"/4 ảnh. Có thể kéo thả hoặc dán ảnh từ trình duyệt.";
  }catch(Exception e){if(!f.IsDisposed&&run==generation)notice.Text="Không tìm được ảnh: "+e.Message;}finally{if(!f.IsDisposed&&run==generation){find.Enabled=true;local.Enabled=true;}}};
  find.Click+=async(a,b)=>await load();web.Click+=(a,b)=>{f.TopMost=false;pin.Checked=false;Process.Start(new ProcessStartInfo("https://www.google.com/search?tbm=isch&q="+Uri.EscapeDataString(q.Text)){UseShellExecute=true});};
@@ -508,12 +508,13 @@ class MainForm:Form {
  f.KeyDown+=(a,b)=>{if(b.Control&&b.KeyCode==Keys.V&&!q.Focused){b.Handled=true;b.SuppressKeyPress=true;paste.PerformClick();}};
  link.Click+=async(a,b)=>{using(var dialog=new Form{Text="Nhập địa chỉ hình ảnh",Width=670,Height=155,StartPosition=FormStartPosition.CenterParent}){var field=new TextBox{Dock=DockStyle.Top};var ok=new Button{Text="Nhận ảnh",Dock=DockStyle.Bottom,DialogResult=DialogResult.OK};dialog.Controls.Add(field);dialog.Controls.Add(ok);dialog.AcceptButton=ok;if(dialog.ShowDialog(f)==DialogResult.OK)await fromUrl(slot(),field.Text);}};
  local.Click+=(a,b)=>{if(importing)return;using(var d=new OpenFileDialog{Multiselect=true,Filter="Ảnh|*.jpg;*.jpeg;*.png;*.bmp;*.gif"}){if(d.ShowDialog(f)!=DialogResult.OK)return;stopSearch();foreach(var p in d.FileNames){int i=slot();try{put(i,ReadPhoto(p),p);choose(i);}catch(Exception e){notice.Text=e.Message;}}}};
- save.Click+=(a,b)=>{try{if(importing||selected<0)return;using(var bmp=new Bitmap(boxes[selected].Image)){if(!SavePhotoWithScope(bmp,code,f))return;}f.DialogResult=DialogResult.OK;}catch(Exception e){MessageBox.Show(e.Message);}};
- f.Controls.Add(panel);f.Controls.Add(save);f.Controls.Add(notice);f.Controls.Add(top);f.Shown+=async(a,b)=>await load();try{if(f.ShowDialog(this)==DialogResult.OK&&photoKey==code){photoKey="";RefreshMaterialPhoto(code);}}finally{generation++;foreach(var b in boxes)if(b.Image!=null){var image=b.Image;b.Image=null;image.Dispose();}}
+ save.Click+=(a,b)=>{try{if(importing||selected<0)return;using(var bmp=new Bitmap(boxes[selected].Image)){if(machine){if(!PhotoWriter())return;string path=MachinePhotoPath(code);if(path=="")return;StorePhoto(bmp,path);string shared=SharedPhotoPath(code);if(shared!="")StorePhoto(bmp,shared);}else if(!SavePhotoWithScope(bmp,code,f))return;}f.DialogResult=DialogResult.OK;}catch(Exception e){MessageBox.Show(e.Message);}};
+ f.Controls.Add(panel);f.Controls.Add(save);f.Controls.Add(notice);f.Controls.Add(top);f.Shown+=async(a,b)=>await load();try{if(f.ShowDialog(this)==DialogResult.OK){if(machine){wpfHome.RefreshImages();}else if(photoKey==code){photoKey="";RefreshMaterialPhoto(code);}}}finally{generation++;foreach(var b in boxes)if(b.Image!=null){var image=b.Image;b.Image=null;image.Dispose();}}
  }}
  static string ImageKeyPath(){return Path.Combine(App.Home,"image-search-key.bin");}
  static string ImageSearchKey(){try{if(File.Exists(ImageKeyPath()))return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(ImageKeyPath()),null,DataProtectionScope.CurrentUser));}catch{}return "";}
  void ConfigureImageSearch(){using(var f=new Form{Text="Brave Image Search API",Width=540,Height=160,StartPosition=FormStartPosition.CenterParent}){var key=new TextBox{Dock=DockStyle.Top,UseSystemPasswordChar=true};var link=new LinkLabel{Dock=DockStyle.Top,Text="Lấy API key (gói hỗ trợ Image Search)",Height=28};link.LinkClicked+=(a,b)=>Process.Start(new ProcessStartInfo("https://api-dashboard.search.brave.com/"){UseShellExecute=true});var save=new Button{Dock=DockStyle.Bottom,Text="Lưu API key",Height=34};save.Click+=(a,b)=>{if(key.Text.Trim()=="")return;File.WriteAllBytes(ImageKeyPath(),ProtectedData.Protect(Encoding.UTF8.GetBytes(key.Text.Trim()),null,DataProtectionScope.CurrentUser));f.DialogResult=DialogResult.OK;};f.Controls.Add(key);f.Controls.Add(link);f.Controls.Add(save);f.ShowDialog(this);}}
+ static string[] FindMachinePhotoCandidates(string query){var urls=new List<string>();string key=ImageSearchKey();if(key!="")try{urls.AddRange(FindBravePhotos(query,key));}catch{}try{urls.AddRange(FindCommonsPhotos(query));}catch{}return urls.Distinct().Take(24).ToArray();}
  static string[] FindBravePhotos(string query,string key){using(var wc=new TimedClient()){wc.Encoding=Encoding.UTF8;wc.Headers["X-Subscription-Token"]=key;wc.Headers[HttpRequestHeader.Accept]="application/json";var json=App.Obj(App.Json.DeserializeObject(wc.DownloadString("https://api.search.brave.com/res/v1/images/search?count=20&safesearch=strict&country=ALL&search_lang=vi&q="+Uri.EscapeDataString(query))));return App.Arr(App.Get(json,"results")).Select(App.Obj).Select(x=>App.Str(App.Get(App.Obj(App.Get(x,"thumbnail")),"src"))).Where(x=>x.StartsWith("https://imgs.search.brave.com/",StringComparison.OrdinalIgnoreCase)).Distinct().ToArray();}}
  static string[] FindPhotoCandidates(string code,string query,string[] row){
  var urls=new List<string>();
@@ -1390,8 +1391,8 @@ if(p=="Chẩn đoán hệ thống"){if(VerifiedAdmin())Diagnostics();else Messag
   if(wpfHome.MaterialEntry!=null){if(p=="Thêm vật tư")return;if(!wpfHome.MaterialEntry.CanClose())return;wpfHome.HideMaterial();}
   if(wpfHome.Intake!=null){if(p=="Nhập từ ảnh")return;if(!wpfHome.Intake.CanClose())return;wpfHome.HideIntake();}
   if(p=="Đồng bộ ngay"){SyncNow();return;}
-  if(p.StartsWith("WPF:machine-photo:")){MachineChoosePhoto(p.Substring(18));return;}
-  if(p.StartsWith("WPF:machine-online:")){MachineFindPhoto(p.Substring(19),true);return;}
+  if(p.StartsWith("WPF:machine-photo:")){SuggestMaterialPhotos(p.Substring(18));return;}
+  if(p.StartsWith("WPF:machine-online:")){SuggestMaterialPhotos(p.Substring(19));return;}
   if(p.StartsWith("WPF:machine-auto:")){MachineFindPhoto(p.Substring(17),false);return;}
   if(p=="WPF:photo"){ChooseMaterialPhoto();return;}
   if(p=="WPF:online"){LoadOnlinePhoto(photoKey,true);return;}
