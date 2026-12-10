@@ -88,9 +88,9 @@ class Login:Form {
  public static void CapturePreview(string output){using(var f=new Login()){f.StartPosition=FormStartPosition.Manual;f.Location=Point.Empty;f.Show();Application.DoEvents();if(App.BuildLabel=="Chưa xác định"||!f.versionInfo.Text.Contains(App.BuildLabel)||!f.versionInfo.Text.Contains(App.VersionLabel)||!f.versionInfo.Visible)throw new Exception("Installed version not visible on login");using(var bmp=new Bitmap(f.ClientSize.Width,f.ClientSize.Height)){f.DrawToBitmap(bmp,new Rectangle(Point.Empty,bmp.Size));bmp.Save(output,System.Drawing.Imaging.ImageFormat.Png);}f.Close();}}
 }
 class Google {
- const string Scope="https://www.googleapis.com/auth/spreadsheets.readonly openid email";
+ const string Scope="https://www.googleapis.com/auth/spreadsheets.readonly https://www.googleapis.com/auth/drive openid email";
  string token,refresh;DateTime expiry; Dictionary<string,object> cred;
- string TokenPath {get{return Path.Combine(App.Home,"token-v51.bin");}}
+ string TokenPath {get{return Path.Combine(App.Home,"token-v640-drive.bin");}}
  static string Q(string x){return Uri.EscapeDataString(x??"");}
  static string B64(byte[] x){return Convert.ToBase64String(x).TrimEnd('=').Replace('+','-').Replace('/','_');}
  static byte[] RandomBytes(int n){var b=new byte[n];using(var r=RandomNumberGenerator.Create())r.GetBytes(b);return b;}
@@ -343,7 +343,7 @@ class MainForm:Form {
  }
 
 
- const string PhotoFolderId="1yXRgVW--v56ZGlJmuuN0E65Qgq-lJJz1";
+ const string PhotoFolderId="1LF-zeLCuo7eJHm2r3kZqrdxs_9rd2Z6E";
  const string PhotoFolderUrl="https://drive.google.com/drive/folders/"+PhotoFolderId;
  static string PhotoShareConfig(){return Path.Combine(App.Home,"photo-share-"+PhotoFolderId+".txt");}
  string SharedPhotoRoot(){
@@ -391,10 +391,35 @@ class MainForm:Form {
  f.Controls.Add(migrate);f.Controls.Add(select);f.Controls.Add(link);f.Controls.Add(info);f.Controls.Add(refresh);f.ShowDialog(this);
  string c=photoKey;photoKey="";RefreshMaterialPhoto(c);
  }}
+ readonly Dictionary<string,string> drivePhotoIds=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+ string drivePhotoAccount="";bool drivePhotoReady=false;DateTime drivePhotoChecked=DateTime.MinValue;
+ string DrivePhotoToken(){if(IsDemo||liveAlias=="")throw new Exception("Đăng nhập và đồng bộ Google trước.");var task=google.Access(false);if(!task.IsCompleted)throw new Exception("Phiên Google cần làm mới. Bấm Đồng bộ ngay rồi thử lại.");return task.GetAwaiter().GetResult();}
+ static TimedClient DrivePhotoClient(string token){var wc=new TimedClient();wc.Encoding=Encoding.UTF8;wc.Headers[HttpRequestHeader.Authorization]="Bearer "+token;return wc;}
+ void IndexDrivePhotos(string token,bool force=false){
+  string account=liveAlias;if(!force&&drivePhotoReady&&drivePhotoAccount==account&&DateTime.UtcNow-drivePhotoChecked<TimeSpan.FromMinutes(5))return;
+  drivePhotoReady=false;drivePhotoIds.Clear();string page="";int count=0;
+  do{using(var wc=DrivePhotoClient(token)){string q="'"+PhotoFolderId+"' in parents and trashed = false";string url="https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&includeItemsFromAllDrives=true&pageSize=1000&fields=nextPageToken,files(id,name,mimeType)&q="+Uri.EscapeDataString(q)+(page==""?"":"&pageToken="+Uri.EscapeDataString(page));var obj=App.Obj(App.Json.DeserializeObject(wc.DownloadString(url)));foreach(var x in App.Arr(App.Get(obj,"files"))){var f=App.Obj(x);string name=App.Str(App.Get(f,"name")),id=App.Str(App.Get(f,"id"));if(!App.Str(App.Get(f,"mimeType")).StartsWith("image/")||id=="")continue;if(drivePhotoIds.ContainsKey(name))drivePhotoIds[name]="";else drivePhotoIds[name]=id;}page=App.Str(App.Get(obj,"nextPageToken"));}if(++count>100)throw new Exception("Thư viện ảnh quá lớn.");}while(page!="");
+  drivePhotoAccount=account;drivePhotoReady=true;drivePhotoChecked=DateTime.UtcNow;
+ }
+ string DriveFriendlyName(string code){var row=stock.FirstOrDefault(x=>x.Length>=7&&String.Equals(x[0],code,StringComparison.OrdinalIgnoreCase));var machine=machines.FirstOrDefault(x=>x.Length>=20&&String.Equals(x[1],code,StringComparison.OrdinalIgnoreCase));return FriendlyPhotoName(code,row!=null?row[1]:machine!=null?machine[2]:"Vat tu");}
+ string DrivePhotoId(string code){string id;string hash=Path.GetFileName(PhotoPath(code));if(drivePhotoIds.TryGetValue(hash,out id)){if(id=="")throw new Exception("Trùng file ảnh gốc: "+code);return id;}if(drivePhotoIds.TryGetValue(DriveFriendlyName(code),out id)){if(id=="")throw new Exception("Trùng file ảnh: "+code);return id;}return "";}
+ void UploadDrivePhoto(Bitmap bmp,string code){
+  if(!PhotoWriter())throw new Exception("Không có quyền lưu ảnh.");string token=DrivePhotoToken();IndexDrivePhotos(token,true);string id=DrivePhotoId(code),name=Path.GetFileName(PhotoPath(code));string friendly=DriveFriendlyName(code);byte[] jpg;using(var ms=new MemoryStream()){bmp.Save(ms,System.Drawing.Imaging.ImageFormat.Jpeg);jpg=ms.ToArray();}
+  using(var wc=DrivePhotoClient(token)){if(id!=""){wc.Headers[HttpRequestHeader.ContentType]="image/jpeg";wc.UploadData("https://www.googleapis.com/upload/drive/v3/files/"+Uri.EscapeDataString(id)+"?uploadType=media&supportsAllDrives=true","PATCH",jpg);}else{string boundary="mce"+Guid.NewGuid().ToString("N");var meta=App.Json.Serialize(new Dictionary<string,object>{{"name",name},{"parents",new[]{PhotoFolderId}},{"mimeType","image/jpeg"}});byte[] prefix=Encoding.UTF8.GetBytes("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+meta+"\r\n--"+boundary+"\r\nContent-Type: image/jpeg\r\n\r\n"),suffix=Encoding.ASCII.GetBytes("\r\n--"+boundary+"--\r\n");wc.Headers[HttpRequestHeader.ContentType]="multipart/related; boundary="+boundary;wc.UploadData("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true","POST",prefix.Concat(jpg).Concat(suffix).ToArray());}}
+  drivePhotoReady=false;IndexDrivePhotos(token,true);id=DrivePhotoId(code);if(id=="")throw new Exception("Chưa xác nhận ảnh trên Drive.");
+  string named;if(drivePhotoIds.TryGetValue(friendly,out named)){if(named!=""&&named!=id){using(var wc=DrivePhotoClient(token)){wc.Headers[HttpRequestHeader.ContentType]="image/jpeg";wc.UploadData("https://www.googleapis.com/upload/drive/v3/files/"+Uri.EscapeDataString(named)+"?uploadType=media&supportsAllDrives=true","PATCH",jpg);}}}else{using(var wc=DrivePhotoClient(token)){wc.Headers[HttpRequestHeader.ContentType]="application/json";wc.UploadString("https://www.googleapis.com/drive/v3/files/"+Uri.EscapeDataString(id)+"/copy?supportsAllDrives=true","POST",App.Json.Serialize(new Dictionary<string,object>{{"name",friendly},{"parents",new[]{PhotoFolderId}}}));}}drivePhotoReady=false;
+ }
+ async void FetchDrivePhoto(string code,bool machine){
+  if(IsDemo||liveAlias==""||busy||code==""||!onlinePhotos.Add("drive:"+code))return;
+  string alias=liveAlias;try{string token=await google.Access(false);if(alias!=liveAlias)return;IndexDrivePhotos(token);string id=DrivePhotoId(code);if(id=="")return;byte[] bytes=await Task.Run(()=>{using(var wc=DrivePhotoClient(token))return wc.DownloadData("https://www.googleapis.com/drive/v3/files/"+Uri.EscapeDataString(id)+"?alt=media&supportsAllDrives=true");});if(alias!=liveAlias||IsDisposed)return;if(bytes.Length>10*1024*1024)throw new Exception("Ảnh quá 10 MB.");using(var ms=new MemoryStream(bytes))using(var bmp=DecodePhoto(ms)){string path=machine?Path.Combine(App.Home,"machine-images",Path.GetFileName(PhotoPath(code))):PhotoPath(code);StorePhoto(bmp,path);if(!machine&&photoKey==code)ShowPhoto(new Bitmap(bmp),"Ảnh Google Drive trực tiếp");}
+#if MCE_WPF
+  if(wpfHome!=null)wpfHome.RefreshImages();
+#endif
+  }catch(Exception ex){MceSafety.Log("direct-drive-photo",ex);}finally{onlinePhotos.Remove("drive:"+code);}
+ }
  void SaveApprovedPhoto(Bitmap bmp,string code){
  if(!PhotoWriter())throw new Exception("Không có quyền lưu ảnh.");
- string path=SharedPhotoPath(code);if(path==""||!Directory.Exists(Path.GetDirectoryName(path)))throw new Exception("Chưa kết nối thư mục Google Drive dùng chung. Chọn Thư mục Drive trước.");
- StorePhoto(bmp,path);StorePhoto(bmp,PhotoPath(code));try{UpdateFriendlyPhoto(code);}catch(Exception ex){MceSafety.Log("friendly-photo",ex);}
+ UploadDrivePhoto(bmp,code);StorePhoto(bmp,PhotoPath(code));
  }
 
  static string PhotoNameKey(string name){return System.Text.RegularExpressions.Regex.Replace((name??"").Trim(),@"\s+"," ").Normalize(NormalizationForm.FormC);}
@@ -417,8 +442,8 @@ class MainForm:Form {
  opts.Controls.AddRange(new Control[]{single,all,overwrite});
  var grid=new DataGridView{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill};
  foreach(string h in new[]{"Mã MCE","Thông số kỹ thuật","Hãng","Ảnh hiện tại"})grid.Columns.Add(h,h);
- string root=SharedPhotoRoot();if(root==""||!Directory.Exists(root))throw new Exception("Chưa kết nối thư mục Drive dùng chung.");
- Func<string,bool> exists=c=>File.Exists(Path.Combine(root,Path.GetFileName(PhotoPath(c))))||File.Exists(PhotoPath(c));
+ IndexDrivePhotos(DrivePhotoToken(),true);
+ Func<string,bool> exists=c=>DrivePhotoId(c)!=""||File.Exists(PhotoPath(c));
  foreach(var row in rows)grid.Rows.Add(row[0],row[2],row[6],exists(row[0])?"Đã có ảnh":"Chưa có ảnh");
  var buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=44,FlowDirection=FlowDirection.RightToLeft};
  var ok=new Button{Text="Xác nhận lưu",Width=135,DialogResult=DialogResult.OK};var cancel=new Button{Text="Hủy",Width=90,DialogResult=DialogResult.Cancel};buttons.Controls.Add(ok);buttons.Controls.Add(cancel);
@@ -514,7 +539,7 @@ class MainForm:Form {
  f.KeyDown+=(a,b)=>{if(b.Control&&b.KeyCode==Keys.V&&!q.Focused){b.Handled=true;b.SuppressKeyPress=true;paste.PerformClick();}};
  link.Click+=async(a,b)=>{using(var dialog=new Form{Text="Nhập địa chỉ hình ảnh",Width=670,Height=155,StartPosition=FormStartPosition.CenterParent}){var field=new TextBox{Dock=DockStyle.Top};var ok=new Button{Text="Nhận ảnh",Dock=DockStyle.Bottom,DialogResult=DialogResult.OK};dialog.Controls.Add(field);dialog.Controls.Add(ok);dialog.AcceptButton=ok;if(dialog.ShowDialog(f)==DialogResult.OK)await fromUrl(slot(),field.Text);}};
  local.Click+=(a,b)=>{if(importing)return;using(var d=new OpenFileDialog{Multiselect=true,Filter="Ảnh|*.jpg;*.jpeg;*.png;*.bmp;*.gif"}){if(d.ShowDialog(f)!=DialogResult.OK)return;stopSearch();foreach(var p in d.FileNames){int i=slot();try{put(i,ReadPhoto(p),p);choose(i);}catch(Exception e){notice.Text=e.Message;}}}};
- save.Click+=(a,b)=>{try{if(importing||selected<0)return;using(var bmp=new Bitmap(boxes[selected].Image)){if(machine){if(!PhotoWriter())return;string path=MachinePhotoPath(code);if(path=="")return;StorePhoto(bmp,path);string shared=SharedPhotoPath(code);if(shared!=""){StorePhoto(bmp,shared);try{UpdateFriendlyPhoto(code);}catch(Exception ex){MceSafety.Log("friendly-photo",ex);}}}else if(!SavePhotoWithScope(bmp,code,f))return;}f.DialogResult=DialogResult.OK;}catch(Exception e){MessageBox.Show(e.Message);}};
+ save.Click+=(a,b)=>{try{if(importing||selected<0)return;using(var bmp=new Bitmap(boxes[selected].Image)){if(machine){if(!PhotoWriter())return;string path=MachinePhotoPath(code);if(path=="")return;UploadDrivePhoto(bmp,code);StorePhoto(bmp,path);}else if(!SavePhotoWithScope(bmp,code,f))return;}f.DialogResult=DialogResult.OK;}catch(Exception e){MessageBox.Show(e.Message);}};
  f.Controls.Add(panel);f.Controls.Add(save);f.Controls.Add(notice);f.Controls.Add(top);f.Shown+=async(a,b)=>await load();try{if(f.ShowDialog(this)==DialogResult.OK){if(machine){wpfHome.RefreshImages();}else if(photoKey==code){photoKey="";RefreshMaterialPhoto(code);}}}finally{generation++;foreach(var b in boxes)if(b.Image!=null){var image=b.Image;b.Image=null;image.Dispose();}}
  }}
  static string ImageKeyPath(){return Path.Combine(App.Home,"image-search-key.bin");}
@@ -569,6 +594,7 @@ class MainForm:Form {
  var prior=WpfCachedPhoto(code);if(prior!=""&&TryShowPhoto(prior,"Ảnh đã lưu / thư viện dùng chung"))return;
 #endif
  if(photoV58)LoadOnlinePhoto(code,false);}}return;}photoKey=code;ShowPhoto(null,code==""?"Chọn vật tư":"Chưa có ảnh");if(code=="")return;
+ FetchDrivePhoto(code,false);
  if(TrySharedPhoto(code))return;
  if(TryShowPhoto(PhotoPath(code),"Ảnh cục bộ / bộ nhớ đệm"))return;
  #if MCE_WPF
@@ -1348,7 +1374,7 @@ if(p=="Chẩn đoán hệ thống"){if(VerifiedAdmin())Diagnostics();else Messag
  async void MachineFindPhoto(string code,bool manual){
   if(IsDemo||liveAlias==""||busy)return;
   var r=machines.FirstOrDefault(x=>x.Length>=20&&x[1]==code);string path=MachinePhotoPath(code);if(r==null||path=="")return;
-  if(!manual&&File.Exists(MachineCachedPhoto(code)))return;DateTime t;if(!manual&&machinePhotoAttempts.TryGetValue(code,out t)&&DateTime.UtcNow-t<TimeSpan.FromMinutes(10))return;
+  if(!manual){FetchDrivePhoto(code,true);if(File.Exists(MachineCachedPhoto(code)))return;}DateTime t;if(!manual&&machinePhotoAttempts.TryGetValue(code,out t)&&DateTime.UtcNow-t<TimeSpan.FromMinutes(10))return;
   if(!machinePhotoBusy.Add(code))return;machinePhotoAttempts[code]=DateTime.UtcNow;
   string query=String.Join(" ",new[]{r[4],r[5],r[2]}.Where(x=>!String.IsNullOrWhiteSpace(x)));
   try{
