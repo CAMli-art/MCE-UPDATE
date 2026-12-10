@@ -1,5 +1,5 @@
 {
   "version": "6.0.27",
   "display_version": "V12.2026",
-  "notes": "Copy selected history rows directly into stock-entry spreadsheet; full-row clipboard mapping with Vietnamese quantity parsing, configurable copied transaction type, correct column widths, readable wrapped rows, maximized form and organized toolbars."
+  "notes": "Copy selected history rows directly into stock-entry spreadsheet; full-row clipboard mapping with Vietnamese quantity parsing, configurable copied transaction type, correct column widths, readable wrapped rows, maximized form and organized toolbars. Fix CS1501 ComboBox AddRange compilation."
 }
