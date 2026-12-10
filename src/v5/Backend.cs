@@ -12,7 +12,8 @@ using System.Security.Cryptography;
 using System.Globalization;
 using System.Threading;
 class TimedClient:WebClient { protected override WebRequest GetWebRequest(Uri address){var r=base.GetWebRequest(address);r.Timeout=40000;var h=r as HttpWebRequest;if(h!=null)h.ReadWriteTimeout=40000;return r;} }
-class UncertainWriteException:Exception { public UncertainWriteException(string message,Exception inner):base(message,inner){} }
+class ServerReplyException:Exception {public ServerReplyException(string message):base(message){}}
+class UncertainWriteException:Exception { public readonly string RequestId; public UncertainWriteException(string id,string message,Exception inner):base(message,inner){RequestId=id;} }
 class Backend {
  string path=Path.Combine(App.Home,"service_url.txt");
  public string Url {get{try{return File.Exists(path)?App.Read(path).Trim():"";}catch{return "";}}}
@@ -38,12 +39,12 @@ class Backend {
    try{
     var result=await Send(u,token,action,data,id);
     MceSafety.CompletePending(id);MceSafety.Log("write-confirmed",null);return result;
-   }catch(Exception e){MceSafety.Log("write-unconfirmed",e);try{MceSafety.ArchivePending();}catch(Exception logError){MceSafety.Log("pending-archive-failed",logError);}throw new UncertainWriteException("Chưa biết kết quả yêu cầu "+id+". Kiểm tra lịch sử của dòng này trước khi gửi lại. Các giao dịch khác vẫn được phép.",e);}
+   }catch(Exception e){MceSafety.Log("write-unconfirmed",e);try{MceSafety.ArchivePending();}catch(Exception logError){MceSafety.Log("pending-archive-failed",logError);}throw new UncertainWriteException(id,"Ghi kho chưa thành công hoặc chưa rõ kết quả: "+(e is ServerReplyException?e.Message:e is WebException?((WebException)e).Status.ToString():"Không đọc được phản hồi máy chủ")+". Mã yêu cầu: "+id,e);}
   }
  }
  async Task<object> Send(string u,string token,string action,Dictionary<string,object> data,string id){
   var req=new Dictionary<string,object>{{"token",token},{"action",action},{"data",data??new Dictionary<string,object>()},{"id",id}};
-  return await Task.Run(()=>{using(var wc=new TimedClient()){wc.Encoding=Encoding.UTF8;wc.Headers[HttpRequestHeader.ContentType]="application/json; charset=utf-8";string raw=wc.UploadString(u,"POST",App.Json.Serialize(req));var obj=App.Obj(App.Json.DeserializeObject(raw));if(!Object.Equals(App.Get(obj,"ok"),true))throw new Exception(App.Str(App.Get(obj,"error")));return App.Get(obj,"data");}});
+  return await Task.Run(()=>{using(var wc=new TimedClient()){wc.Encoding=Encoding.UTF8;wc.Headers[HttpRequestHeader.ContentType]="application/json; charset=utf-8";string raw=wc.UploadString(u,"POST",App.Json.Serialize(req));var obj=App.Obj(App.Json.DeserializeObject(raw));if(Object.Equals(App.Get(obj,"ok"),false)){string err=App.Str(App.Get(obj,"error"));throw new ServerReplyException(err==""?"Máy chủ từ chối yêu cầu":err.Substring(0,Math.Min(500,err.Length)));}if(!Object.Equals(App.Get(obj,"ok"),true))throw new Exception("Phản hồi không hợp lệ");return App.Get(obj,"data");}});
  }
  public static int SyncInterval(){try{string p=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"channel.json");var o=App.Obj(App.Json.DeserializeObject(App.Read(p)));int seconds=Convert.ToInt32(App.Get(o,"sync_seconds"));return Math.Max(30,Math.Min(600,seconds))*1000;}catch{return 300000;}}
 }
@@ -81,6 +82,8 @@ static class MceSafety {
  }
  public static void CompletePending(string id){lock(Gate){if(!Pending().StartsWith(id+" | ",StringComparison.Ordinal))throw new Exception("Mã yêu cầu không khớp.");File.Delete(PendingPath);}}
  public static void ResolvePending(){ArchivePending();}
+ public static string[] UncertainTransactions(){var lines=new List<string>();if(File.Exists(UncertainPath))lines.AddRange(File.ReadAllLines(UncertainPath));if(File.Exists(PendingPath))lines.Add(Pending());return lines.Where(x=>x.Split(new[]{" | "},StringSplitOptions.None).Length>=3&&x.Split(new[]{" | "},StringSplitOptions.None)[1]=="transaction").ToArray();}
+ public static void ReleaseUncertainTransaction(string id){using(var gate=WriteGate()){ArchivePending();if(!File.Exists(UncertainPath))return;var all=File.ReadAllLines(UncertainPath);var removed=all.Where(x=>x.StartsWith(id+" | transaction | ",StringComparison.Ordinal)).ToArray();if(removed.Length==0)return;File.AppendAllLines(Path.Combine(App.Home,"pending-resolved.log"),removed.Select(x=>DateTime.UtcNow.ToString("o")+" | verified history check | "+x),Encoding.UTF8);App.Save(UncertainPath,String.Join(Environment.NewLine,all.Except(removed))+Environment.NewLine);}}
  public static bool Qty(string value,out decimal n){return Decimal.TryParse(value,NumberStyles.AllowLeadingSign|NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out n);}
  public static string Code(string value){return (value??"").Trim().ToUpperInvariant();}
  public static string Status(bool duplicate,bool unique,bool metadata,string qty,string original){
