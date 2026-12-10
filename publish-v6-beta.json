@@ -1,5 +1,5 @@
 {
-  "version": "6.0.18",
+  "version": "6.0.19",
   "display_version": "V12.2026",
-  "notes": "Show actual server rejection and request ID, recover failed draft via live journal and history instead of administrator confirmation, protect against repeated writes."
+  "notes": "Immediate startup/manual update check and independent 15-second version polling, verified updater self-refresh, build and update status visible in workspace, no cache, preserve pending data."
 }
