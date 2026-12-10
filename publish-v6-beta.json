@@ -1,5 +1,5 @@
 {
-  "version": "6.0.39",
+  "version": "6.0.40",
   "display_version": "V12.2026",
-  "notes": "Readable Drive photo filenames by MCE code and material or machine name; auto-create on approved image save and manual backfill existing images without deleting legacy files."
+  "notes": "Direct authenticated Google Drive photo read/write in new shared folder; preserve hashed originals and readable copies; requires Google Drive API and renewed OAuth consent."
 }
