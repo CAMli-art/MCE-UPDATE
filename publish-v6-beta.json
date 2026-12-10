@@ -1,5 +1,5 @@
 {
-  "version": "6.0.21",
+  "version": "6.0.22",
   "display_version": "V12.2026",
-  "notes": "Sort MCE code dropdown in numeric descending order; preserve name ordering, entry rules and stock data; add regression test."
+  "notes": "Reduce stock posting latency by reusing verified session for client preflight, reading only confirmed transaction and its stock row, eliminating immediate full warehouse sync, logging measured server and total elapsed time."
 }
