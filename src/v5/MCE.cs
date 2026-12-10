@@ -1036,7 +1036,9 @@ if(p=="Chẩn đoán hệ thống"){Diagnostics();return;}if(p=="Dashboard"){Das
   if(busy||entrySaving||!InlineRole()||row==null||!row.Reconcile)return;
   if(imageActive!=row&&(imageActive!=null||entryMaterial.Text.Trim()!="")){entryMessage.Text="Lưu nháp dòng đang nhập trước khi mở dòng khác.";return;}
   if(imageActive!=row)FillImageDraft(row);
-  row.Reconcile=false;try{PersistDrafts();}catch{row.Reconcile=true;throw;}
+  decimal q;if(!MceSafety.Qty((row.Qty??"").Replace(',','.'),out q)){MessageBox.Show("Số lượng nháp không hợp lệ.");return;}
+  var data=new Dictionary<string,object>{{"code",row.Code},{"name",row.SourceName},{"spec",row.SourceSpec},{"unit",row.SourceUnit},{"qty",q},{"type",row.Kind},{"project",row.Project},{"note",row.Note}};string fp=MceSafety.Fingerprint("transaction",data,backend.Url);var ids=MceSafety.UncertainTransactions().Where(x=>x.EndsWith(" | "+fp,StringComparison.Ordinal)).Select(x=>x.Split(new[]{" | "},StringSplitOptions.None)[0]).Distinct().ToArray();if(ids.Length!=1||(!String.IsNullOrEmpty(row.RequestId)&&row.RequestId!=ids[0])){MessageBox.Show("Không xác định được yêu cầu cũ của dòng nháp. Không tự gửi lại để tránh ghi trùng.");return;}
+  row.RequestId=ids[0];row.Reconcile=false;try{PersistDrafts();}catch{row.Reconcile=true;MessageBox.Show("Không lưu được nháp. Chưa ghi kho.");return;}
   ValidateEntry();entryMessage.Text="Đang kiểm tra giao dịch cũ trước khi ghi...";SaveEntry();
   await Task.FromResult(0);
  }
