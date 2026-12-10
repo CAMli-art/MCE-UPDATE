@@ -1,5 +1,5 @@
 {
   "version": "6.0.32",
   "display_version": "V12.2026",
-  "notes": "Compact image spreadsheet; normalized unique cable specification matching and regression checks."
+  "notes": "Compact image spreadsheet; normalized unique cable specification matching and regression checks. Fix login compilation CS0135."
 }
