@@ -39,7 +39,7 @@ class Backend {
    try{
     var result=await Send(u,token,action,data,id);
     MceSafety.CompletePending(id);try{MceSafety.ClearUncertainId(id);}catch(Exception logError){MceSafety.Log("pending-cleanup-failed",logError);}MceSafety.Log("write-confirmed",null);return result;
-   }catch(Exception e){MceSafety.Log("write-unconfirmed",e);try{MceSafety.ArchivePending();}catch(Exception logError){MceSafety.Log("pending-archive-failed",logError);}throw new UncertainWriteException(id,"Ghi kho chưa thành công hoặc chưa rõ kết quả: "+(e is ServerReplyException?e.Message:e is WebException?((WebException)e).Status.ToString():"Không đọc được phản hồi máy chủ")+". Mã yêu cầu: "+id,e);}
+   }catch(Exception e){MceSafety.Log("write-unconfirmed",e);try{MceSafety.ArchivePending(e is ServerReplyException?"server-replied":"");}catch(Exception logError){MceSafety.Log("pending-archive-failed",logError);}throw new UncertainWriteException(id,"Ghi kho chưa thành công hoặc chưa rõ kết quả: "+(e is ServerReplyException?e.Message:e is WebException?((WebException)e).Status.ToString():"Không đọc được phản hồi máy chủ")+". Mã yêu cầu: "+id,e);}
   }
  }
  async Task<object> Send(string u,string token,string action,Dictionary<string,object> data,string id){
@@ -71,7 +71,7 @@ static class MceSafety {
  static string UncertainPath {get{return Path.Combine(App.Home,"pending-uncertain.log");}}
  public static FileStream WriteGate(){Directory.CreateDirectory(App.Home);try{return new FileStream(Path.Combine(App.Home,"write-gate.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}catch(IOException){throw new Exception("Một tiến trình MCE khác đang ghi dữ liệu. Thử lại sau.");}}
  public static string Fingerprint(string action,Dictionary<string,object> data,string url){var sorted=new SortedDictionary<string,object>(data??new Dictionary<string,object>(),StringComparer.Ordinal);using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(url+"|"+action+"|"+App.Json.Serialize(sorted)))).Replace("-","");}
- public static void ArchivePending(){lock(Gate){if(!File.Exists(PendingPath))return;string line=Pending();if(line!=""){File.AppendAllText(UncertainPath,line+Environment.NewLine,Encoding.UTF8);}File.Delete(PendingPath);Log("write-unconfirmed-archived",null);}}
+ public static void ArchivePending(string outcome=""){lock(Gate){if(!File.Exists(PendingPath))return;string line=Pending();if(line!=""){if(outcome=="server-replied"){int at=line.LastIndexOf(" | ",StringComparison.Ordinal);if(at>=0&&line.Split(new[]{" | "},StringSplitOptions.None).Length==4)line=line.Insert(at," | server-replied");}File.AppendAllText(UncertainPath,line+Environment.NewLine,Encoding.UTF8);}File.Delete(PendingPath);Log("write-unconfirmed-archived",null);}}
  public static string Uncertain(){try{return File.Exists(UncertainPath)?String.Join(Environment.NewLine,File.ReadAllLines(UncertainPath).Reverse().Take(30)):"";}catch{return "Không đọc được nhật ký giao dịch chưa rõ kết quả.";}}
  public static string BeginPending(string action,Dictionary<string,object> data,string url,string retryId=null){
   Directory.CreateDirectory(App.Home);ArchivePending();string fingerprint=Fingerprint(action,data,url);
