@@ -587,7 +587,7 @@ class MainForm:Form {
 #if MCE_WPF
  InstallWpfHome();
 #endif
- Shown+=(s,e)=>{if(IsDemo){stock.Add(new[]{"DEMO-0001","Vật tư mẫu","Demo","NHÓM MẪU","","Cái","","10","0","0","10","ĐỦ HÀNG"});RefreshGroups();Render();status.Text="DEMO - không sử dụng dữ liệu kho thật.";}else{timer.Start();Sync(true);updateTimer.Interval=300000;updateTimer.Tick+=(a,b)=>CheckNewVersion();updateTimer.Start();CheckNewVersion();}};FormClosing+=(s,e)=>{
+ Shown+=(s,e)=>{if(IsDemo){stock.Add(new[]{"DEMO-0001","Vật tư mẫu","Demo","NHÓM MẪU","","Cái","","10","0","0","10","ĐỦ HÀNG"});RefreshGroups();Render();status.Text="DEMO - không sử dụng dữ liệu kho thật.";}else{timer.Start();updateTimer.Interval=300000;updateTimer.Tick+=(a,b)=>CheckNewVersion();updateTimer.Start();CheckNewVersion();Sync(true);}};FormClosing+=(s,e)=>{
 #if MCE_WPF
  if(wpfHome!=null&&wpfHome.MaterialEntry!=null&&!wpfHome.MaterialEntry.CanClose()){e.Cancel=true;return;}
  if(wpfHome!=null&&wpfHome.Intake!=null&&!wpfHome.Intake.CanClose()){e.Cancel=true;return;}
@@ -616,21 +616,21 @@ class MainForm:Form {
  }
  async Task CheckBetaUpdate(bool manual){
   if(checkingUpdate){if(manual)MessageBox.Show(this,"Đang kiểm tra phiên bản. Kết quả sẽ hiển thị sau khi kiểm tra xong.","MCE Update");return;}
-  if(IsDisposed||(!manual&&UpdateBlockReason()!=""))return;
+  if(IsDisposed)return;
   checkingUpdate=true;
   try{
    string dir=AppDomain.CurrentDomain.BaseDirectory,launcher=Path.Combine(dir,"MCE.BetaUpdater.exe");
-   if(!File.Exists(launcher)){if(manual)MessageBox.Show("Thiếu bộ cập nhật V6 Beta. Kích hoạt cập nhật một lần trước.");return;}
+   if(!File.Exists(launcher)){status.Text="Thiếu bộ cập nhật MCE. Mở Cập nhật phiên bản để kiểm tra.";if(manual)MessageBox.Show("Thiếu MCE.BetaUpdater.exe. Cần khôi phục bộ cập nhật.");return;}
    var local=new Version(App.Str(App.Get(App.Obj(App.Json.DeserializeObject(File.ReadAllText(Path.Combine(dir,"channel.json"),Encoding.UTF8))),"version")));
    var remote=await Task.Run(()=>{using(var wc=new TimedClient()){wc.Encoding=Encoding.UTF8;return App.Obj(App.Json.DeserializeObject(wc.DownloadString("https://raw.githubusercontent.com/CAMli-art/MCE-UPDATE/upgrade/v6.0-wpf-beta/latest-v6-beta.json?check="+Guid.NewGuid().ToString("N"))));}});
    Version v;if(!Version.TryParse(App.Str(App.Get(remote,"version")),out v)||v.Major!=6)throw new Exception("Kênh phiên bản không hợp lệ.");
    if(v<=local){if(manual)MessageBox.Show("Đang sử dụng MCE V12.2026, bản "+local);return;}
    if(File.Exists(Path.Combine(dir,"rollback-block.txt"))&&File.ReadAllText(Path.Combine(dir,"rollback-block.txt")).Trim()==v.ToString()){if(manual)MessageBox.Show("Phiên bản này đã bị khôi phục, chờ bản mới hơn.");return;}
    if(IsDisposed)return;
-   if(!PrepareBetaUpdate(manual))return;
-   if(!manual&&Form.ActiveForm!=this)return;
+   if(!PrepareBetaUpdate(manual)){if(!manual)status.Text="Có bản MCE "+v+" | "+UpdateBlockReason();return;}
+   if(!manual&&Form.ActiveForm!=this){status.Text="Có bản MCE "+v+" | Mở Cập nhật phiên bản khi sẵn sàng.";return;}
    if(MessageBox.Show(this,"Có MCE V12.2026 (bản "+v+"). Cập nhật và mở lại ngay?","MCE Update",MessageBoxButtons.YesNo)==DialogResult.Yes){if(!PrepareBetaUpdate(manual))return;timer.Stop();updateTimer.Stop();try{Process.Start(new ProcessStartInfo(launcher,"--wait "+Process.GetCurrentProcess().Id){WorkingDirectory=dir,UseShellExecute=true});Close();if(!IsDisposed){timer.Start();updateTimer.Start();}}catch{if(!IsDisposed){timer.Start();updateTimer.Start();}throw;}}
-  }catch(Exception ex){MceSafety.Log("v6-update-check",ex);if(manual)MessageBox.Show("Không kiểm tra được bản mới: "+ex.Message);}finally{checkingUpdate=false;}
+  }catch(Exception ex){MceSafety.Log("v6-update-check",ex);status.Text="Không kiểm tra được phiên bản MCE. Mở Cập nhật phiên bản để thử lại.";if(manual)MessageBox.Show("Không kiểm tra được bản mới: "+ex.Message);}finally{checkingUpdate=false;}
  }
 #endif
 
