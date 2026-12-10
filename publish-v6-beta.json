@@ -1,5 +1,5 @@
 {
-  "version": "6.0.22",
+  "version": "6.0.23",
   "display_version": "V12.2026",
-  "notes": "Reduce stock posting latency by reusing verified session for client preflight, reading only confirmed transaction and its stock row, eliminating immediate full warehouse sync, logging measured server and total elapsed time."
+  "notes": "Gemini image intake uses synchronized MCE catalog (code, name, spec, unit, brand only); validates suggested codes locally, prioritizes exact model, distinguishes ambiguous matches, regression tests."
 }
