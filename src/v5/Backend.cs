@@ -16,16 +16,19 @@ class ServerReplyException:Exception {public ServerReplyException(string message
 class UncertainWriteException:Exception { public readonly string RequestId; public UncertainWriteException(string id,string message,Exception inner):base(message,inner){RequestId=id;} }
 class Backend {
  string path=Path.Combine(App.Home,"service_url.txt");
+ string actorToken="",actorUrl="";DateTime actorUntil=DateTime.MinValue;Dictionary<string,object> actorCache;
+ void ClearActor(){actorCache=null;actorToken=actorUrl="";actorUntil=DateTime.MinValue;}
+ async Task<Dictionary<string,object>> GetActor(string u,string token,bool reuse){if(reuse&&actorCache!=null&&actorToken==token&&actorUrl==u&&DateTime.UtcNow<actorUntil)return actorCache;ClearActor();var actor=App.Obj(await Send(u,token,"whoami",null,Guid.NewGuid().ToString("D")));actorCache=actor;actorToken=token;actorUrl=u;actorUntil=DateTime.UtcNow.AddMinutes(5);return actor;}
  public string Url {get{try{return File.Exists(path)?App.Read(path).Trim():"";}catch{return "";}}}
  public bool Configured {get{return Valid(Url);}}
  static bool Valid(string x){return Regex.IsMatch(x??"",@"\Ahttps://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec\z");}
- public void Set(string url){url=(url??"").Trim();if(url!=""&&!Valid(url))throw new Exception("Chỉ chấp nhận URL HTTPS Web App của Google Apps Script dạng /exec.");App.Save(path,url);}
+ public void Set(string url){url=(url??"").Trim();if(url!=""&&!Valid(url))throw new Exception("Chỉ chấp nhận URL HTTPS Web App của Google Apps Script dạng /exec.");App.Save(path,url);ClearActor();}
  public async Task<object> Call(string token,string action,Dictionary<string,object> data,string retryId=null){
   string u=Url;if(!Valid(u))throw new Exception("Chưa cấu hình dịch vụ.");
-  if(action=="whoami"||action=="listUsers")return await Send(u,token,action,data,Guid.NewGuid().ToString("D"));
+  if(action=="whoami")return await GetActor(u,token,false);if(action=="listUsers")return await Send(u,token,action,data,Guid.NewGuid().ToString("D"));
   if(!new[]{"transaction","addMaterial","editTransaction","setUser","transfer","locationBalances","photoGet"}.Contains(action))throw new Exception("Thao tác chưa được hỗ trợ trên máy chủ.");
   // Server must still authorize and validate every mutation; this preflight is only a client safeguard.
-  var actor=App.Obj(await Send(u,token,"whoami",null,Guid.NewGuid().ToString("D")));
+  var actor=await GetActor(u,token,action=="transaction");
   string role=MceSafety.Role(actor);
   if(action=="locationBalances"||action=="photoGet"){
    if(App.Str(App.Get(actor,"alias"))==""||!MceSafety.Capability(actor,action=="photoGet"?"photo_read_v58":"ledger_v58"))throw new Exception("Máy chủ chưa bật chức năng này.");
@@ -37,9 +40,9 @@ class Backend {
   using(var gate=MceSafety.WriteGate()){
    string id=MceSafety.BeginPending(action,data,u,retryId);
    try{
-    var result=await Send(u,token,action,data,id);
+    var watch=Stopwatch.StartNew();var result=await Send(u,token,action,data,id);MceSafety.Log("write-server-ms-"+watch.ElapsedMilliseconds.ToString(CultureInfo.InvariantCulture),null);
     MceSafety.CompletePending(id);try{MceSafety.ClearUncertainId(id);}catch(Exception logError){MceSafety.Log("pending-cleanup-failed",logError);}MceSafety.Log("write-confirmed",null);return result;
-   }catch(Exception e){MceSafety.Log("write-unconfirmed",e);try{MceSafety.ArchivePending(e is ServerReplyException?"server-replied":"");}catch(Exception logError){MceSafety.Log("pending-archive-failed",logError);}throw new UncertainWriteException(id,"Ghi kho chưa thành công hoặc chưa rõ kết quả: "+(e is ServerReplyException?e.Message:e is WebException?((WebException)e).Status.ToString():"Không đọc được phản hồi máy chủ")+". Mã yêu cầu: "+id,e);}
+   }catch(Exception e){ClearActor();MceSafety.Log("write-unconfirmed",e);try{MceSafety.ArchivePending(e is ServerReplyException?"server-replied":"");}catch(Exception logError){MceSafety.Log("pending-archive-failed",logError);}throw new UncertainWriteException(id,"Ghi kho chưa thành công hoặc chưa rõ kết quả: "+(e is ServerReplyException?e.Message:e is WebException?((WebException)e).Status.ToString():"Không đọc được phản hồi máy chủ")+". Mã yêu cầu: "+id,e);}
   }
  }
  async Task<object> Send(string u,string token,string action,Dictionary<string,object> data,string id){
