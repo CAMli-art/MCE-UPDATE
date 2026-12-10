@@ -1,11 +1,11 @@
 {
+  "version": "6.0.41",
   "display_version": "V12.2026",
-  "version": "6.0.40",
-  "updater_sha256": "3fcd0e8be9ba87641526dae8bd59b4faf26a64999941721e0132dd1a439ba6b6",
-  "notes": "V12.2026; compilation and basic Windows checks passed",
-  "commit": "1766426b6acce1fe9745e54ba057957472dcd049",
   "files": {
-    "channel.json": "d8f63ae3f7f5323757d5fb85abb0ec5bdf3554dfaec3da1eb8ad78f5a79fd7a0",
-    "MCE.Client.exe": "ac30d53497ae08cbca98c55579cf8730946757939bd3c46d644e09d7348a82c6"
-  }
+    "channel.json": "c493f5a963916981d3d07f52b2ef684312bd0b9ce5d19d47038a140ad9150ac0",
+    "MCE.Client.exe": "20bf85fe23232a85f9320114ffabc36d38869fb8bec4ed0577c84d7741c45791"
+  },
+  "commit": "e1bd732a002bec1aca3340236376f9b096cce775",
+  "updater_sha256": "5fe4b0d12a054dc7b75478763ca00e54dc334e145ec689be44877127b269b6ae",
+  "notes": "V12.2026; compilation and basic Windows checks passed"
 }
