@@ -1,5 +1,5 @@
 {
-  "version": "6.0.14",
+  "version": "6.0.15",
   "display_version": "V12.2026",
-  "notes": "Gemini intake fix plus startup update discovery, deferral status, updater timeouts and logging, installer shortcut through updater."
+  "notes": "Fix Gemini/Groq settings save dialog, masked keys, optional Groq, encrypted atomic save with read-back and Windows persistence regression test."
 }
