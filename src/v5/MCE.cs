@@ -1314,7 +1314,7 @@ if(p=="Chẩn đoán hệ thống"){if(VerifiedAdmin())Diagnostics();else Messag
  System.Drawing.Image wpfLastImage;
  byte[] wpfPhotoBytes;
  void InstallWpfHome(){
-  wpfHome=new MceV6.MainWorkspace(()=>stock.ToArray(),()=>tx.ToArray(),()=>machines,()=>new[]{liveAlias,liveRole,status.Text,busy?"busy":"",updateNotice},WpfNavigate,WpfSelect,WpfPhoto,MatchText,WpfCachedPhoto,MachinePhotoPath);
+  wpfHome=new MceV6.MainWorkspace(()=>stock.ToArray(),()=>tx.ToArray(),()=>machines,()=>new[]{liveAlias,liveRole,status.Text,busy?"busy":"",updateNotice},WpfNavigate,WpfSelect,WpfPhoto,MatchText,WpfCachedPhoto,MachineCachedPhoto);
   wpfHost=new System.Windows.Forms.Integration.ElementHost{Dock=DockStyle.Fill,Child=wpfHome};
   Controls.Add(wpfHost);wpfHost.BringToFront();
   wpfBack=new Button{Text="← MCE V6",Anchor=AnchorStyles.Top|AnchorStyles.Right,Width=110,Height=30,Left=Math.Max(0,ClientSize.Width-116),Top=4,BackColor=Color.FromArgb(0,139,100),ForeColor=Color.White,Visible=false};
@@ -1323,6 +1323,7 @@ if(p=="Chẩn đoán hệ thống"){if(VerifiedAdmin())Diagnostics();else Messag
  }
 
  string MachinePhotoPath(string code){if(String.IsNullOrWhiteSpace(code)||!code.StartsWith("MCE-MM-",StringComparison.OrdinalIgnoreCase))return "";return Path.Combine(App.Home,"machine-images",Path.GetFileName(PhotoPath(code)));}
+ string MachineCachedPhoto(string code){if(IsDemo||liveAlias=="")return "";string local=MachinePhotoPath(code);if(local=="")return "";try{string shared=SharedPhotoPath(code);if(shared!=""&&File.Exists(shared)&&(!File.Exists(local)||File.GetLastWriteTimeUtc(shared)>File.GetLastWriteTimeUtc(local)))return shared;}catch{}return local;}
  readonly HashSet<string> machinePhotoBusy=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
  readonly Dictionary<string,DateTime> machinePhotoAttempts=new Dictionary<string,DateTime>(StringComparer.OrdinalIgnoreCase);
  void MachineChoosePhoto(string code){
@@ -1332,7 +1333,7 @@ if(p=="Chẩn đoán hệ thống"){if(VerifiedAdmin())Diagnostics();else Messag
  async void MachineFindPhoto(string code,bool manual){
   if(IsDemo||liveAlias==""||busy)return;
   var r=machines.FirstOrDefault(x=>x.Length>=20&&x[1]==code);string path=MachinePhotoPath(code);if(r==null||path=="")return;
-  if(!manual&&File.Exists(path))return;DateTime t;if(!manual&&machinePhotoAttempts.TryGetValue(code,out t)&&DateTime.UtcNow-t<TimeSpan.FromMinutes(10))return;
+  if(!manual&&File.Exists(MachineCachedPhoto(code)))return;DateTime t;if(!manual&&machinePhotoAttempts.TryGetValue(code,out t)&&DateTime.UtcNow-t<TimeSpan.FromMinutes(10))return;
   if(!machinePhotoBusy.Add(code))return;machinePhotoAttempts[code]=DateTime.UtcNow;
   string query=String.Join(" ",new[]{r[4],r[5],r[2]}.Where(x=>!String.IsNullOrWhiteSpace(x)));
   try{
