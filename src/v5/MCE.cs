@@ -217,7 +217,7 @@ class MainForm:Form {
  materialPhoto.DoubleClick+=(sender,e)=>{if(materialPhoto.Image==null)return;using(var f=new Form{Text="Ảnh vật tư "+photoKey,StartPosition=FormStartPosition.CenterParent,Size=new Size(820,700)})using(var pic=new PictureBox{Dock=DockStyle.Fill,SizeMode=PictureBoxSizeMode.Zoom,Image=new Bitmap(materialPhoto.Image)}){f.Controls.Add(pic);f.ShowDialog(this);pic.Image.Dispose();}};
  photoLabel=new Label{Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleCenter,Font=new Font("Segoe UI",9),Text="Chưa có ảnh",ForeColor=Color.LightGray};
  photoChoose=CleanButton("Chọn / đổi ảnh",()=>ChooseMaterialPhoto());photoChoose.AutoSize=true;photoChoose.Height=32;
- var detailActions=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true};detailActions.Controls.Add(photoChoose);detailActions.Controls.Add(CleanButton("Ảnh online",()=>LoadOnlinePhoto(photoKey,true)));detailActions.Controls.Add(CleanButton("Thư mục Drive",()=>ConfigurePhotoShare()));
+ var detailActions=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,AutoScroll=true};detailActions.Controls.Add(photoChoose);detailActions.Controls.Add(CleanButton("Ảnh online",()=>OpenMaterialOnlinePicker()));detailActions.Controls.Add(CleanButton("Thư mục Drive",()=>ConfigurePhotoShare()));
  detailBody.Controls.Add(heading,0,0);detailBody.Controls.Add(materialPhoto,0,1);detailBody.Controls.Add(photoLabel,0,2);detailBody.Controls.Add(workspaceDetail,0,3);detailBody.Controls.Add(detailActions,0,4);
  workspaceDetail.Font=new Font("Segoe UI",10);workspaceRight.Margin=new Padding(8,0,0,0);workspaceRight.Controls.Add(detailBody);mainArea.Controls.Add(workspaceRight,1,0);
  var ai=new SoftCard{BackColor=Color.FromArgb(20,43,61),Dock=DockStyle.Fill,Margin=new Padding(0,3,0,3),Padding=new Padding(9,3,9,3)};var aiTitle=new Label{Text="✧   MCE INTELLIGENCE  |  Trợ lý AI",Dock=DockStyle.Left,Width=240,TextAlign=ContentAlignment.MiddleLeft,Font=new Font("Segoe UI",11,FontStyle.Bold),ForeColor=Color.White};var aiButtons=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false};var aiOpen=CleanButton("Trợ lý Gemini",()=>OpenWorkspaceAssistant());var aiCopy=CleanButton("Mở ChatGPT Plus",()=>WorkspaceChat(false));aiOpen.BackColor=Color.FromArgb(25,104,171);aiOpen.ForeColor=Color.White;aiCopy.BackColor=Color.FromArgb(16,104,68);aiCopy.ForeColor=Color.White;aiButtons.Controls.Add(aiOpen);aiButtons.Controls.Add(aiCopy);ai.Controls.Add(aiButtons);ai.Controls.Add(aiTitle);content.Controls.Add(ai,0,6);content.RowStyles[7].Height=26;
@@ -466,8 +466,9 @@ class MainForm:Form {
  }
  using(var ms=new MemoryStream(DownloadPhoto(url)))return DecodePhoto(ms);
  }
+ void OpenMaterialOnlinePicker(){if(photoKey==""){MessageBox.Show("Chọn vật tư trước.","MCE");return;}if(PhotoWriter()){SuggestMaterialPhotos();return;}if(IsDemo||liveAlias==""){MessageBox.Show("Đăng nhập Google để sử dụng thư viện ảnh.","MCE");return;}if(photoV58){LoadOnlinePhoto(photoKey,true);return;}MessageBox.Show("Tài khoản chỉ xem; chưa có ảnh online từ máy chủ. Liên hệ Admin hoặc Kho để bổ sung ảnh.","MCE");}
  void SuggestMaterialPhotos(string machineCode=null){
- if(!PhotoWriter())return;bool machine=!String.IsNullOrWhiteSpace(machineCode);
+ if(!PhotoWriter()){MessageBox.Show("Chỉ Admin hoặc Kho đã xác thực được chọn và lưu ảnh.","MCE");return;}bool machine=!String.IsNullOrWhiteSpace(machineCode);
  string code=machine?machineCode:photoKey;if(code=="")return;var row=machine?machines.FirstOrDefault(x=>x.Length>=20&&x[1]==code):stock.FirstOrDefault(x=>x.Length>=7&&x[0]==code);if(row==null)return;
  using(var f=new Form{Text="Chọn ảnh tham khảo | "+code,Width=920,Height=660,StartPosition=FormStartPosition.CenterParent,KeyPreview=true,TopMost=true}){
  var top=new FlowLayoutPanel{Dock=DockStyle.Top,Height=98,WrapContents=true};
@@ -1396,7 +1397,7 @@ if(p=="Chẩn đoán hệ thống"){if(VerifiedAdmin())Diagnostics();else Messag
   if(p.StartsWith("WPF:machine-online:")){SuggestMaterialPhotos(p.Substring(19));return;}
   if(p.StartsWith("WPF:machine-auto:")){MachineFindPhoto(p.Substring(17),false);return;}
   if(p=="WPF:photo"){ChooseMaterialPhoto();return;}
-  if(p=="WPF:online"){LoadOnlinePhoto(photoKey,true);return;}
+  if(p=="WPF:online"){OpenMaterialOnlinePicker();return;}
   if(p=="WPF:drive"){ConfigurePhotoShare();return;}
   if(p=="WPF:chat"){WorkspaceChat(false);return;}
   if(p=="WPF:ai"){OpenGeminiAssistant();return;}
