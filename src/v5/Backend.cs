@@ -32,11 +32,13 @@ class Backend {
   if(action=="transfer"&&!MceSafety.Capability(actor,"ledger_v58"))throw new Exception("Chưa xác minh chuyển kho trên máy chủ.");
   if((action=="transaction"||action=="editTransaction")&&MceSafety.Capability(actor,"ledger_v58"))throw new Exception("Nghiệp vụ nhập xuất cũ bị khóa khi sử dụng sổ vị trí mới. Chỉ mở lại sau khi hoàn tất tích hợp.");
   if((role!="admin"&&role!="kho")||(action=="setUser"&&role!="admin"))throw new Exception("Quyền ghi hiện tại không hợp lệ. Đồng bộ lại.");
-  string id=MceSafety.BeginPending(action);
-  try{
-   var result=await Send(u,token,action,data,id);
-   MceSafety.CompletePending(id);MceSafety.Log("write-confirmed",null);return result;
-  }catch(Exception e){MceSafety.Log("write-unconfirmed",e);throw new Exception("Chưa xác nhận yêu cầu "+id+". Không gửi lại. Quản trị viên cần đối soát nhật ký và lịch sử trên máy chủ.",e);}
+  using(var gate=MceSafety.WriteGate()){
+   string id=MceSafety.BeginPending(action,data,u);
+   try{
+    var result=await Send(u,token,action,data,id);
+    MceSafety.CompletePending(id);MceSafety.Log("write-confirmed",null);return result;
+   }catch(Exception e){MceSafety.Log("write-unconfirmed",e);try{MceSafety.ArchivePending();}catch(Exception logError){MceSafety.Log("pending-archive-failed",logError);}throw new Exception("Chưa biết kết quả yêu cầu "+id+". Kiểm tra lịch sử của dòng này trước khi gửi lại. Các giao dịch khác vẫn được phép.",e);}
+  }
  }
  async Task<object> Send(string u,string token,string action,Dictionary<string,object> data,string id){
   var req=new Dictionary<string,object>{{"token",token},{"action",action},{"data",data??new Dictionary<string,object>()},{"id",id}};
@@ -64,14 +66,20 @@ static class MceSafety {
   return r;
  }
  public static string Pending(){return File.Exists(PendingPath)?App.Read(PendingPath).Trim():"";}
- public static string BeginPending(string action){
-  string id=Guid.NewGuid().ToString("D");Directory.CreateDirectory(App.Home);
-  try{using(var fs=new FileStream(PendingPath,FileMode.CreateNew,FileAccess.Write,FileShare.Read)){byte[] b=Encoding.UTF8.GetBytes(id+" | "+action+" | "+DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture));fs.Write(b,0,b.Length);fs.Flush(true);}}
-  catch(IOException){throw new Exception("Có yêu cầu ghi chưa đối soát. Mở Chẩn đoán hệ thống trước khi tiếp tục.");}
+ static string UncertainPath {get{return Path.Combine(App.Home,"pending-uncertain.log");}}
+ public static FileStream WriteGate(){Directory.CreateDirectory(App.Home);try{return new FileStream(Path.Combine(App.Home,"write-gate.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);}catch(IOException){throw new Exception("Một tiến trình MCE khác đang ghi dữ liệu. Thử lại sau.");}}
+ static string Fingerprint(string action,Dictionary<string,object> data,string url){var sorted=new SortedDictionary<string,object>(data??new Dictionary<string,object>(),StringComparer.Ordinal);using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(url+"|"+action+"|"+App.Json.Serialize(sorted)))).Replace("-","");}
+ public static void ArchivePending(){lock(Gate){if(!File.Exists(PendingPath))return;string line=Pending();if(line!=""){File.AppendAllText(UncertainPath,line+Environment.NewLine,Encoding.UTF8);}File.Delete(PendingPath);Log("write-unconfirmed-archived",null);}}
+ public static string Uncertain(){try{return File.Exists(UncertainPath)?String.Join(Environment.NewLine,File.ReadAllLines(UncertainPath).Reverse().Take(30)):"";}catch{return "Không đọc được nhật ký giao dịch chưa rõ kết quả.";}}
+ public static string BeginPending(string action,Dictionary<string,object> data,string url){
+  Directory.CreateDirectory(App.Home);ArchivePending();string fingerprint=Fingerprint(action,data,url);
+  if(File.Exists(UncertainPath)&&File.ReadLines(UncertainPath).Any(line=>line.EndsWith(" | "+fingerprint,StringComparison.Ordinal)))throw new Exception("Nội dung trùng một yêu cầu chưa rõ kết quả. Kiểm tra lịch sử dòng đó; không tự gửi lại để tránh ghi trùng.");
+  string id=Guid.NewGuid().ToString("D");
+  using(var fs=new FileStream(PendingPath,FileMode.CreateNew,FileAccess.Write,FileShare.Read)){byte[] b=Encoding.UTF8.GetBytes(id+" | "+action+" | "+DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture)+" | "+fingerprint);fs.Write(b,0,b.Length);fs.Flush(true);}
   return id;
  }
  public static void CompletePending(string id){lock(Gate){if(!Pending().StartsWith(id+" | ",StringComparison.Ordinal))throw new Exception("Mã yêu cầu không khớp.");File.Delete(PendingPath);}}
- public static void ResolvePending(){lock(Gate){if(File.Exists(PendingPath)){string line=Pending();File.AppendAllText(Path.Combine(App.Home,"pending-resolved.log"),DateTime.UtcNow.ToString("o")+" | "+line+Environment.NewLine,Encoding.UTF8);File.Delete(PendingPath);Log("manual-reconciliation",null);}}}
+ public static void ResolvePending(){ArchivePending();}
  public static bool Qty(string value,out decimal n){return Decimal.TryParse(value,NumberStyles.AllowLeadingSign|NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out n);}
  public static string Code(string value){return (value??"").Trim().ToUpperInvariant();}
  public static string Status(bool duplicate,bool unique,bool metadata,string qty,string original){
